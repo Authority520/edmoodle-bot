@@ -1,0 +1,31 @@
+name: Bug report
+description: Something doesn't work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste tokens, cookies, chat ids or real grades / attendance codes.** Replace them with made-up values.
+        请勿粘贴 token、cookie、chat id 或真实成绩 / 签到码。
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you see instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      placeholder: "1. Run scripts/run-once.sh --only moodle --dry-run\n2. ..."
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (with secrets removed)
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "Ubuntu 24.04, Python 3.12, moodle-cli x.y, edstem-cli x.y"

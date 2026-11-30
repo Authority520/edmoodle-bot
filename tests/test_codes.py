@@ -24,7 +24,7 @@ SEMINAR = "Seminar veeanescy 11 02 8:30AM MXRVA\nOV\n"
 
 
 def parse(text):
-    return {(c.kind, c.number): c for c in codes.parse_codes(text, "ABC1003", "t", POSTED, 2026)}
+    return {(c.kind, c.number): c for c in codes.parse_codes(text, "ABC1003", "t", POSTED, 2026, TZ)}
 
 
 class RowParsing(unittest.TestCase):
@@ -58,9 +58,9 @@ class RowParsing(unittest.TestCase):
 
     def test_day_of_month_resolution(self):
         p = lambda y, m, d: int(datetime(y, m, d, 12, tzinfo=TZ).timestamp())  # noqa: E731
-        self.assertEqual(codes.resolve_day_of_month(28, p(2026, 11, 9)), "2026-10-28")
-        self.assertEqual(codes.resolve_day_of_month(2, p(2026, 11, 29)), "2026-12-02")
-        self.assertIsNone(codes.resolve_day_of_month(25, p(2026, 11, 9)))
+        self.assertEqual(codes.resolve_day_of_month(28, p(2026, 11, 9), tz=TZ), "2026-10-28")
+        self.assertEqual(codes.resolve_day_of_month(2, p(2026, 11, 29), tz=TZ), "2026-12-02")
+        self.assertIsNone(codes.resolve_day_of_month(25, p(2026, 11, 9), tz=TZ))
 
 
 class Collection(unittest.TestCase):

@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest an idea for the bot
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: The problem you want solved, and how you imagine it working.
+    validations:
+      required: true
+  - type: checkboxes
+    id: readonly
+    attributes:
+      label: Read-only
+      options:
+        - label: This only reads data — it does not post, submit or change anything on Ed, Moodle, OnTrack, the portal or an attendance system.
+          required: true

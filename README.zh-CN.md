@@ -1,6 +1,20 @@
-# edmoodle-bot
+<h1 align="center">edmoodle-bot</h1>
 
-[English](README.md) | **简体中文**
+<p align="center"><b>Ed · Moodle · OnTrack · 考试 → 推送到你的 Telegram</b><br>
+给 Monash 学生用的自托管、只读学习助手机器人</p>
+
+<p align="center">
+  <a href="https://github.com/Authority520/edmoodle-bot/actions/workflows/test.yml"><img alt="test" src="https://github.com/Authority520/edmoodle-bot/actions/workflows/test.yml/badge.svg"></a>
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
+  <img alt="Telegram bot" src="https://img.shields.io/badge/telegram-bot-26A5E4?logo=telegram&logoColor=white">
+  <img alt="Ed / Moodle read-only" src="https://img.shields.io/badge/Ed%20%2F%20Moodle-read--only-2F4F8F">
+  <img alt="dependencies: none" src="https://img.shields.io/badge/dependencies-stdlib%20only-success">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green"></a>
+</p>
+
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
+
+<p align="center"><img src="docs/preview.svg" width="860" alt="示例消息：更新推送、/due 和 /grades"></p>
 
 一个给 Monash 学生用的自托管 Telegram 机器人。它会盯着 **Ed**、**Moodle**、**OnTrack** 和**学生门户的考试表**，
 有新内容就推送到你和机器人的私聊里，还能回答几条指令（`/due`、`/grades`、`/exams` 等）。
@@ -58,6 +72,7 @@ deploy/     systemd 服务文件，以及日历订阅可选的 nginx 配置
 examples/   config.example.json、telegram.env.example
 renew/      可选的自动续期 Mac 端：Chrome 扩展 + launchd 后台程序
 tests/      单元测试（不联网、不需要账号）
+docs/       README 用的图片
 ```
 
 ## 运行要求
@@ -249,6 +264,10 @@ python3 -m unittest discover -s tests
 ```
 
 测试使用模拟的命令行输出，不需要联网，也不需要任何账号。
+
+## 参与贡献
+
+欢迎提 Issue 和 Pull Request，见 [CONTRIBUTING](.github/CONTRIBUTING.md)。安全问题请私下报告（见 [SECURITY](.github/SECURITY.md)）。
 
 ## 许可证
 

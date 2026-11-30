@@ -1,6 +1,20 @@
-# edmoodle-bot
+<h1 align="center">edmoodle-bot</h1>
 
-**English** | [简体中文](README.zh-CN.md)
+<p align="center"><b>Ed · Moodle · OnTrack · exams → your Telegram</b><br>
+A self-hosted, read-only study assistant bot for Monash students</p>
+
+<p align="center">
+  <a href="https://github.com/Authority520/edmoodle-bot/actions/workflows/test.yml"><img alt="test" src="https://github.com/Authority520/edmoodle-bot/actions/workflows/test.yml/badge.svg"></a>
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
+  <img alt="Telegram bot" src="https://img.shields.io/badge/telegram-bot-26A5E4?logo=telegram&logoColor=white">
+  <img alt="Ed / Moodle read-only" src="https://img.shields.io/badge/Ed%20%2F%20Moodle-read--only-2F4F8F">
+  <img alt="dependencies: none" src="https://img.shields.io/badge/dependencies-stdlib%20only-success">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green"></a>
+</p>
+
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
+
+<p align="center"><img src="docs/preview.svg" width="860" alt="Example messages: an update push, /due and /grades"></p>
 
 A small, self-hosted Telegram bot for Monash students. It watches **Ed**, **Moodle**, **OnTrack** and the
 **student portal exam timetable**, pushes what's new to your private Telegram chat, and answers a few
@@ -68,6 +82,7 @@ deploy/     systemd units and an optional nginx config for the calendar feed
 examples/   config.example.json, telegram.env.example
 renew/      optional Mac side of the login renewal: Chrome extension + launchd agent
 tests/      unit tests (no network, no accounts)
+docs/       images for this README
 ```
 
 ## Requirements
@@ -264,6 +279,11 @@ python3 -m unittest discover -s tests
 ```
 
 The tests use fake CLI output and need no network or accounts.
+
+## Contributing
+
+Issues and pull requests are welcome — see [CONTRIBUTING](.github/CONTRIBUTING.md). Please report security
+problems privately ([SECURITY](.github/SECURITY.md)).
 
 ## License
 

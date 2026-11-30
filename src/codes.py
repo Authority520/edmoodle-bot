@@ -126,9 +126,9 @@ def _parse_row(row: str, m: re.Match, ref_year: int) -> tuple[int, str, str | No
     return int(num.group(1)), tokens[-1], day, norm_time(rest)
 
 
-def resolve_day_of_month(dom: int, posted: int, max_days: int = 14) -> str | None:
+def resolve_day_of_month(dom: int, posted: int, max_days: int = 14, tz=None) -> str | None:
     """The date nearest the post (codes are posted shortly before or after the class) with that day of month."""
-    base = datetime.fromtimestamp(posted).date()
+    base = datetime.fromtimestamp(posted, tz).date()  # tz = the configured zone (None: server local time)
     best = None
     for shift in (-1, 0, 1):
         y, mth = base.year + (base.month - 1 + shift) // 12, (base.month - 1 + shift) % 12 + 1
@@ -141,7 +141,7 @@ def resolve_day_of_month(dom: int, posted: int, max_days: int = 14) -> str | Non
     return best.isoformat() if best else None
 
 
-def parse_codes(text: str, unit: str, source: str, posted: int, ref_year: int) -> list[Code]:
+def parse_codes(text: str, unit: str, source: str, posted: int, ref_year: int, tz=None) -> list[Code]:
     """Extract codes from free text or OCR output.
 
     Handles both "Applied 5: D4KP8" and table rows such as
@@ -179,7 +179,7 @@ def parse_codes(text: str, unit: str, source: str, posted: int, ref_year: int) -
         if (day is None or day.startswith("dom:")) and i + 1 < len(lines) and re.fullmatch(r"[A-Za-z]{3,9}", lines[i + 1] or ""):
             day = _find_date(line[m.end():] + " " + lines[i + 1], ref_year) or day  # month wrapped onto next line
         if day and day.startswith("dom:"):
-            day = resolve_day_of_month(int(day[4:]), posted)
+            day = resolve_day_of_month(int(day[4:]), posted, tz=tz)
         found.append(Code(unit=unit, kind=norm_kind(m.group(1)), number=number, code=code, day=day,
                           source=source, posted=posted, time=when))
     # de-duplicate (same unit/kind/number/day keeps the last occurrence)
@@ -217,14 +217,14 @@ def ocr_texts(data: bytes | None) -> list[str]:
     return texts
 
 
-def codes_from_images(urls: list[str], unit: str, source: str, posted: int, ref_year: int) -> list["Code"]:
+def codes_from_images(urls: list[str], unit: str, source: str, posted: int, ref_year: int, tz=None) -> list["Code"]:
     """Parse every OCR pass and vote; prefer the usual 5-character code when passes disagree."""
     from collections import defaultdict
     merged: list[Code] = []
     for url in urls:
         votes: dict[tuple, list[Code]] = defaultdict(list)
         for text in ocr_texts(fetch_image(url)):
-            for c in parse_codes(text, unit, source, posted, ref_year):
+            for c in parse_codes(text, unit, source, posted, ref_year, tz):
                 votes[(c.kind, c.number, c.day)].append(c)
         for options in votes.values():
             ranked = sorted(options, key=lambda c: (-sum(o.code == c.code for o in options),
@@ -285,10 +285,10 @@ def collect_ed_codes(cfg: dict, state, run_json: Callable, units: list[dict], tz
                 ref_year = datetime.fromtimestamp(posted, tz).year
                 text = html_to_text(detail.get("content") or "") or detail.get("document") or ""
                 source = f"Ed {short} #{detail.get('number')}"
-                codes += parse_codes(text, short, source, posted, ref_year)
+                codes += parse_codes(text, short, source, posted, ref_year, tz)
                 if cfg.get("ocr", True):
                     srcs = [html.unescape(x) for x in re.findall(r'<image[^>]*src="([^"]+)"', detail.get("content") or "")]
-                    codes += codes_from_images(srcs, short, source + "（图片）", posted, ref_year)
+                    codes += codes_from_images(srcs, short, source + "（图片）", posted, ref_year, tz)
             found += _store(state, codes)
             state.put("codes:posts", f"ed-{tid}", {"stamp": stamp, "codes": len(codes)})
     return found
@@ -314,9 +314,9 @@ def collect_moodle_codes(cfg: dict, state, run_json: Callable, tz) -> list[Code]
         posted = int(post.get("time_created") or time.time())
         ref_year = datetime.fromtimestamp(posted, tz).year
         source = f"Moodle {unit} 公告"
-        codes = parse_codes(MOODLE_IMAGE_RE.sub(" ", body), unit, source, posted, ref_year)
+        codes = parse_codes(MOODLE_IMAGE_RE.sub(" ", body), unit, source, posted, ref_year, tz)
         if cfg.get("ocr", True):
-            codes += codes_from_images(moodle_post_images(body), unit, source + "（图片）", posted, ref_year)
+            codes += codes_from_images(moodle_post_images(body), unit, source + "（图片）", posted, ref_year, tz)
         found += _store(state, codes)
         state.put("codes:posts", key, {"stamp": stamp, "codes": len(codes)})
     return found
