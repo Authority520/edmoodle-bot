@@ -33,6 +33,8 @@ submits or changes anything on Ed, Moodle, OnTrack or the portal.
   weekly preview (plus grades).
 - **Optional iCalendar feed** of deadlines and exams, for subscribing in any calendar app.
 - **Server health** — disk, memory, swap and TLS certificate expiry alerts.
+- **Optional automatic login renewal** — a Chrome extension and a small Mac agent hand your browser's
+  Moodle / Okta / portal logins to the server when its own have expired.
 - **Owner only** — the bot only ever sends to, and only answers, one private chat.
 
 ### Commands
@@ -177,6 +179,47 @@ Other useful runs: `run-once.sh --only moodle`, `run-once.sh --briefing daily --
 `run-once.sh --sample` (send the newest Ed thread and Moodle notice as a format sample),
 `run-once.sh --calendar`.
 
+## Automatic login renewal (optional, macOS + Chrome)
+
+Server-side logins expire: Moodle sessions, the Okta session that renews OnTrack, and the student-portal
+login. Instead of pasting cookies by hand, you can let the Chrome you already sign in with hand them over:
+
+```
+Chrome extension (renew/extension) ──HTTP, 127.0.0.1 only──▶ Mac agent (renew/renew_agent.py)
+        ──SSH, key restricted to one command──▶ server: renew-recv.sh → renew_recv.py
+```
+
+- The **extension** watches the Okta (`monashuni.okta.com`) and Moodle (`learning.monash.edu`) login cookies,
+  and reads the student-portal login when you open `home.student.monash`. It sends them only to the agent on
+  `127.0.0.1:47321`, with a local token; a heartbeat runs every 30 minutes. The popup shows the last result
+  and has a "check now" button.
+- The **agent** (launchd, standard-library Python) accepts requests only from a `chrome-extension://` origin
+  with the token, throttles, and forwards over SSH. It stores only a hash of each value, never the value.
+- On the **server**, `renew_recv.py` replaces a login only when the server's own one has stopped working (or,
+  for Okta, when the pushed session lasts clearly longer) and the pushed one works. Then it renews OnTrack
+  and sends a Telegram notice. It logs to `data/renew.log` without login values.
+
+Set up:
+
+1. On the Mac, from a clone of this repository:
+   ```bash
+   renew/install-mac.sh <server-host> [server-user] [ssh-port]
+   ```
+   It creates the SSH key `~/.ssh/monash_renew`, records the server's host key (compare the fingerprint it
+   prints with the server's), installs the launchd agent and prints a line for the server.
+2. On the server, add that printed line to `~/.ssh/authorized_keys`. It looks like
+   `restrict,command="/home/ubuntu/monash-monitor/app/renew-recv.sh" ssh-ed25519 AAAA… monash-renew`,
+   so the key can run the receiver and nothing else.
+3. In Chrome: `chrome://extensions` → Developer mode → **Load unpacked** →
+   `~/Library/Application Support/MonashRenew/extension`.
+
+Status on the Mac: `python3 ~/Library/Application\ Support/MonashRenew/renew_agent.py status`.
+To turn it off: delete that line from the server's `authorized_keys`, and on the Mac run
+`launchctl bootout gui/$(id -u)/io.github.edmoodle-bot.renew` and remove the extension.
+
+The Ed token is not covered; if it stops working, run `edstem auth login` on the server. If your Moodle
+is not `learning.monash.edu`, edit the host in `renew/extension/manifest.json` and `background.js`.
+
 ## Safety model
 
 - Only `moodle` and `edstem` commands run, every one must ask for `--json`, and known mutation verbs
@@ -185,6 +228,8 @@ Other useful runs: `run-once.sh --only moodle`, `run-once.sh --briefing daily --
 - Before sending, the bot checks with Telegram that `TELEGRAM_CHAT_ID` is a private chat (and, if set, owned
   by `TELEGRAM_ALLOWED_USERNAME`). Commands from anyone else are ignored silently.
 - Secrets are written with mode 0600 and never logged; Telegram errors never print the token URL.
+- The optional renewal chain only ever sends logins from your own Chrome to your own server: the extension
+  talks to `127.0.0.1` only, and the server key is limited to `renew-recv.sh`.
 
 ## Tests
 

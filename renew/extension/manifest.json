@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Monash 登录续期",
+  "version": "1.0.0",
+  "description": "把这台 Chrome 里的 Okta、Moodle、学生门户登录交给本机的续期程序，让 edmoodle-bot 服务器自动续期。只发往本机 127.0.0.1。",
+  "permissions": ["cookies", "alarms", "storage"],
+  "host_permissions": [
+    "https://monashuni.okta.com/*",
+    "https://learning.monash.edu/*",
+    "https://home.student.monash/*",
+    "http://127.0.0.1:47321/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://home.student.monash/*"], "js": ["portal.js"], "run_at": "document_idle" }
+  ],
+  "action": { "default_title": "Monash 登录续期", "default_popup": "popup.html" }
+}

@@ -22,3 +22,6 @@ venv/
 .DS_Store
 .idea/
 .vscode/
+
+# renew agent: generated per install, holds the local token
+renew/extension/agent.json

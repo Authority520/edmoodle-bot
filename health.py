@@ -106,6 +106,7 @@ def login_status(run_json: Callable) -> list[tuple[str, bool, str]]:
 # how to sign in again, per service
 FIX = {"Moodle": "moodle-login.sh", "Ed": "edstem auth login", "OnTrack": "/okta 或 ontrack-login.sh",
        "学生门户": "portal-login.sh"}
+RENEWABLE = {"Moodle", "OnTrack", "学生门户"}  # covered by the optional Chrome renew extension (renew/)
 
 
 def login_line(status: list[tuple[str, bool, str]], esc: Callable) -> str:
@@ -114,4 +115,6 @@ def login_line(status: list[tuple[str, bool, str]], esc: Callable) -> str:
     bad = [name for name, ok, _ in status if not ok and name in FIX]
     if bad:
         line += "\n\n需要重新登录：" + "，".join(f"{esc(b)} <code>{esc(FIX[b])}</code>" for b in bad)
+        if any(b in RENEWABLE for b in bad):
+            line += "\n<i>装了 Chrome 续期扩展的话，在 Chrome 里重新登录对应网站，几分钟内会自动续上。</i>"
     return line

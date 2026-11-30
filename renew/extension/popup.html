@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px -apple-system, "PingFang SC", sans-serif; margin: 12px; width: 300px; color: #222; }
+  h1 { font-size: 14px; margin: 0 0 8px; }
+  .row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; }
+  .name { font-weight: 600; white-space: nowrap; }
+  .st { text-align: right; color: #555; }
+  .ok { color: #1e8449; } .bad { color: #c0392b; }
+  button { margin-top: 10px; width: 100%; padding: 6px; font: inherit; cursor: pointer; }
+  .note { margin-top: 8px; color: #777; font-size: 12px; line-height: 1.4; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #1e1e1e; color: #ddd; } .row { border-color: #333; } .st { color: #aaa; }
+    .ok { color: #58d68d; } .bad { color: #f1948a; }
+  }
+</style>
+</head>
+<body>
+<h1>Monash 登录续期</h1>
+<div id="rows"></div>
+<button id="check">立即检查</button>
+<div class="note">服务器自己的登录还有效时，什么都不会改（显示「服务器仍有效」）。失效时会换成这台 Chrome 里的登录，并在 Telegram 通知你。</div>
+<script src="popup.js"></script>
+</body>
+</html>
