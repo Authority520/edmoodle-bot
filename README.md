@@ -5,6 +5,7 @@ A self-hosted, read-only study assistant bot for Monash students</p>
 
 <p align="center">
   <a href="https://github.com/Authority520/edmoodle-bot/actions/workflows/test.yml"><img alt="test" src="https://github.com/Authority520/edmoodle-bot/actions/workflows/test.yml/badge.svg"></a>
+  <a href="https://github.com/Authority520/edmoodle-bot/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Authority520/edmoodle-bot?sort=semver"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
   <img alt="Telegram bot" src="https://img.shields.io/badge/telegram-bot-26A5E4?logo=telegram&logoColor=white">
   <img alt="Ed / Moodle read-only" src="https://img.shields.io/badge/Ed%20%2F%20Moodle-read--only-2F4F8F">
@@ -285,7 +286,7 @@ The tests use fake CLI output and need no network or accounts.
 
 ## Contributing
 
-Issues and pull requests are welcome — see [CONTRIBUTING](.github/CONTRIBUTING.md). Please report security
+Release notes are in the [CHANGELOG](CHANGELOG.md). Issues and pull requests are welcome — see [CONTRIBUTING](.github/CONTRIBUTING.md). Please report security
 problems privately ([SECURITY](.github/SECURITY.md)).
 
 ## License

@@ -5,6 +5,7 @@
 
 <p align="center">
   <a href="https://github.com/Authority520/edmoodle-bot/actions/workflows/test.yml"><img alt="test" src="https://github.com/Authority520/edmoodle-bot/actions/workflows/test.yml/badge.svg"></a>
+  <a href="https://github.com/Authority520/edmoodle-bot/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Authority520/edmoodle-bot?sort=semver"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
   <img alt="Telegram bot" src="https://img.shields.io/badge/telegram-bot-26A5E4?logo=telegram&logoColor=white">
   <img alt="Ed / Moodle read-only" src="https://img.shields.io/badge/Ed%20%2F%20Moodle-read--only-2F4F8F">
@@ -269,7 +270,7 @@ python3 -m unittest discover -s tests
 
 ## 参与贡献
 
-欢迎提 Issue 和 Pull Request，见 [CONTRIBUTING](.github/CONTRIBUTING.md)。安全问题请私下报告（见 [SECURITY](.github/SECURITY.md)）。
+版本更新记录见 [CHANGELOG](CHANGELOG.md)。欢迎提 Issue 和 Pull Request，见 [CONTRIBUTING](.github/CONTRIBUTING.md)。安全问题请私下报告（见 [SECURITY](.github/SECURITY.md)）。
 
 ## 许可证
 
