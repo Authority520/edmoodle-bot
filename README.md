@@ -14,7 +14,7 @@ A self-hosted, read-only study assistant bot for Monash students</p>
 
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
 
-<p align="center"><img src="docs/preview.svg" width="860" alt="Example messages: an update push, /due and /grades"></p>
+<p align="center"><img src="docs/preview.en.svg" width="860" alt="Example messages: an update push, /due and /grades"></p>
 
 A small, self-hosted Telegram bot for Monash students. It watches **Ed**, **Moodle**, **OnTrack** and the
 **student portal exam timetable**, pushes what's new to your private Telegram chat, and answers a few

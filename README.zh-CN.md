@@ -14,7 +14,7 @@
 
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
 
-<p align="center"><img src="docs/preview.svg" width="860" alt="示例消息：更新推送、/due 和 /grades"></p>
+<p align="center"><img src="docs/preview.zh-CN.svg" width="860" alt="示例消息：更新推送、/due 和 /grades"></p>
 
 一个给 Monash 学生用的自托管 Telegram 机器人。它会盯着 **Ed**、**Moodle**、**OnTrack** 和**学生门户的考试表**，
 有新内容就推送到你和机器人的私聊里，还能回答几条指令（`/due`、`/grades`、`/exams` 等）。

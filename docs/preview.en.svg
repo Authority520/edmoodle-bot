@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600" role="img" aria-label="Example Telegram messages from edmoodle-bot: an update push and replies to /due and /grades">
+  <defs>
+    <style>
+      .f { font-family: -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+      .t { fill: #e9edf2; font-size: 14px; }
+      .b { font-weight: 700; }
+      .m { fill: #8b98a5; font-size: 12px; }
+      .l { fill: #6ab3f3; }
+      .c { fill: #9fd3a8; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+      .h { fill: #e9edf2; font-size: 15px; font-weight: 700; }
+      .cap { fill: #8b98a5; font-size: 13px; letter-spacing: 1.5px; font-weight: 600; }
+    </style>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0e1621"/>
+      <stop offset="1" stop-color="#17212b"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="960" height="600" rx="18" fill="url(#bg)"/>
+
+  <!-- header -->
+  <circle cx="44" cy="40" r="18" fill="#2b5278"/>
+  <text x="44" y="46" text-anchor="middle" class="f" font-size="17" fill="#fff">🎓</text>
+  <text x="72" y="36" class="f h">edmoodle-bot</text>
+  <text x="72" y="54" class="f m">bot · private chat</text>
+  <line x1="0" y1="76" x2="960" y2="76" stroke="#22303d"/>
+
+  <text x="28" y="108" class="f cap">PUSH</text>
+  <text x="500" y="108" class="f cap">COMMANDS</text>
+
+  <!-- left: update push -->
+  <rect x="24" y="122" width="436" height="426" rx="14" fill="#182533"/>
+  <text x="42" y="150" class="f t"><tspan class="b">📚 Monash updates</tspan><tspan class="m" dx="8">09:41</tspan></text>
+
+  <text x="42" y="184" class="f t">🚨📢 <tspan class="b">[Ed ABC1002]</tspan> <tspan class="l">#57 Assignment 2 deadline extended</tspan></text>
+  <text x="42" y="204" class="f t"><tspan class="l">#change #assignment</tspan></text>
+  <rect x="42" y="214" width="3" height="40" fill="#6ab3f3"/>
+  <text x="54" y="230" class="f m">Lecturer (admin)</text>
+  <text x="54" y="248" class="f t" font-size="13">The due date is now Friday 23:55 …</text>
+
+  <text x="42" y="286" class="f t">⚠️ <tspan class="b">[Moodle ABC1003]</tspan> 20 h left: <tspan class="l">Quiz 6</tspan></text>
+  <text x="42" y="306" class="f t b">Only a draft is saved — not submitted yet</text>
+
+  <text x="42" y="342" class="f t">🎓 <tspan class="b">[Moodle ABC1001]</tspan> Graded: <tspan class="l">Assessment 1</tspan> → <tspan class="b">8.50</tspan> / 10</text>
+
+  <text x="42" y="378" class="f t">🔑 <tspan class="b">[Attendance code ABC1004]</tspan> Applied 05 · 3:00pm → <tspan class="c">D4KP8</tspan></text>
+  <text x="42" y="410" class="f m">📎 Week 3 · New: Lecture 3 slides  #ABC1001 #Week3</text>
+
+  <text x="42" y="450" class="f t">⏰ <tspan class="b">[Exam] in 7 days</tspan></text>
+  <text x="42" y="472" class="f t"><tspan class="b">ABC1002</tspan> Final exam · Thu 12/10 09:00–11:00</text>
+  <text x="42" y="492" class="f m">📍 Hall A  💺 112</text>
+
+  <text x="42" y="528" class="f t">📘 <tspan class="b">[Ed ABC1001]</tspan> New lesson: <tspan class="l">Week 4 Practice</tspan>  ⏰ 12-07</text>
+
+  <!-- right: /due -->
+  <rect x="868" y="122" width="68" height="34" rx="12" fill="#2b5278"/>
+  <text x="902" y="144" text-anchor="middle" class="f t">/due</text>
+  <rect x="496" y="166" width="440" height="164" rx="14" fill="#182533"/>
+  <text x="514" y="192" class="f t"><tspan class="b">⏰ Due in the next two weeks</tspan> · <tspan class="b">3 open</tspan></text>
+  <text x="514" y="220" class="f t b">Thu 12/3 · tomorrow</text>
+  <text x="514" y="242" class="f t">🔴 <tspan class="c">23:55</tspan> <tspan class="b">ABC1003</tspan> <tspan class="l">Quiz 6</tspan></text>
+  <text x="514" y="270" class="f t b">Sat 12/5 · in 3 days</text>
+  <text x="514" y="292" class="f t">🟠 <tspan class="c">23:55</tspan> <tspan class="b">ABC1002</tspan> <tspan class="l">Assignment 2</tspan></text>
+  <text x="514" y="312" class="f t">🟢 <tspan class="c">23:59</tspan> <tspan class="b">ABC1001</tspan> <tspan class="l">3.1P OnTrack target date</tspan></text>
+
+  <!-- right: /grades -->
+  <rect x="852" y="344" width="84" height="34" rx="12" fill="#2b5278"/>
+  <text x="894" y="366" text-anchor="middle" class="f t">/grades</text>
+  <rect x="496" y="388" width="440" height="160" rx="14" fill="#182533"/>
+  <text x="514" y="414" class="f t"><tspan class="b">🎓 Grades</tspan> · WAM estimate <tspan class="b">78.4</tspan></text>
+  <text x="514" y="444" class="f t"><tspan class="b">ABC1001</tspan>  <tspan class="b">85.0%</tspan></text>
+  <text x="514" y="464" class="f m">└ 20% graded · 🟢 need 41% on the rest to pass</text>
+  <text x="514" y="494" class="f t"><tspan class="b">ABC1002</tspan>  <tspan class="b">71.8%</tspan></text>
+  <text x="514" y="514" class="f m">└ 35% graded · 🟢 need 38% on the rest to pass</text>
+  <text x="514" y="536" class="f m">📐 Workings (tap to open)</text>
+
+  <text x="480" y="584" text-anchor="middle" class="f m">Example messages, translated · the bot currently replies in Chinese · all data made up</text>
+</svg>
