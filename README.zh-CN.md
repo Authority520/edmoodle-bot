@@ -21,6 +21,8 @@
   会警告）、公告、新出的成绩、新课程资料和录播。新文件会按 `files/<课程>/<Week N>/` 存到服务器上，并作为文件发到 Telegram。
 - **成绩与 WAM 估算** —— 按带占比的 Moodle 项目算每门课当前分数（占比从 `Assignment 1 (Weight: 12%)` 这类名称里读，
   也可以用 `grade_weights` 自己补充），算出剩下的部分要拿多少才能及格，并估算一年级 WAM（MPU 课不计入）。
+- **签到码提醒** —— 识别教职人员在 Ed 和 Moodle 上发的签到码（文字，或用 OCR 识别表格图片），每个新码推送一次，
+  `/code` 和早报里也能看到。只提醒：不会打开签到网站，也不会替你提交。
 - **OnTrack** —— 任务状态变化、导师新评论、目标日提醒、进度汇总。可以用保存的 Okta 浏览器会话自动续 OnTrack 登录。
 - **考试** —— 从学生门户读考试表：新增或变动的考试、被移除的考试、考前 7 天和 1 天提醒，早报里有倒计时。
 - **早报与周报** —— 每天早上的早报（48 小时内的截止、考试、Ed 上没做完的 Lesson），以及每周一次的下周概览（含成绩）。
@@ -37,6 +39,7 @@
 | `/today` | 今天的早报：48 小时内的截止、考试、没做完的 Ed Lesson |
 | `/week` | 未来 7 天概览，含成绩 |
 | `/due` | 未来两周的截止日期，已完成的折叠起来 |
+| `/code` | 前 3 天到后 7 天找到的签到码（只提醒，不提交） |
 | `/grades` | 每门课的分数、WAM 估算、离及格还差多少 |
 | `/exams` | 考试时间、地点和倒计时 |
 | `/ontrack` | OnTrack 任务进度 |
@@ -55,6 +58,8 @@
 - 一个从 [@BotFather](https://t.me/BotFather) 创建的 Telegram 机器人。
 
 OnTrack 和学生门户是可选的，直接调用它们的网页接口，不需要额外工具。
+签到码是图片的话，需要装 [tesseract](https://github.com/tesseract-ocr/tesseract)（`sudo apt install tesseract-ocr`）；
+Pillow（`pip install pillow`）可选，能提高小截图的识别率。
 
 ## 安装
 
@@ -132,6 +137,10 @@ Ed 和 Moodle 的登录信息留在两个命令行工具自己的缓存里。以
 | `ontrack.enabled` | `true` | 是否监控 OnTrack（没登录时不出声） |
 | `ontrack.reminder_hours` | `[72, 24]` | 任务目标日前多少小时提醒 |
 | `ontrack.relogin_warn_hours` | `24` | 没法自动续期时，OnTrack 登录过期前多少小时提醒 |
+| **`codes`** | | |
+| `codes.enabled` | `true` | 从 Ed / Moodle 帖子里提醒签到码 |
+| `codes.ocr` | `true` | 识别帖子图片里的签到码（需要 `tesseract`） |
+| `codes.classes` | `[]` | 只提醒你的课，例如 `["ABC1001 applied 5", "ABC1002 workshop 2"]`；留空表示所有课 |
 | **`exams`** | | |
 | `exams.enabled` | `true` | 是否监控考试表（没连学生门户时不出声） |
 | `exams.minutes` | `60` | 最多每隔这么多分钟检查一次 |
@@ -214,6 +223,7 @@ Ed 的 token 不在这套续期里；如果失效了，在服务器上运行 `ed
 - 只会运行 `moodle` 和 `edstem` 命令，每条都必须带 `--json`；已知的修改类操作（`submit`、`post`、`reply`、
   `delete`、`--yes` 等）在运行前就会被拒绝。
 - OnTrack 只通过白名单里的 GET 接口读取；学生门户只读考试事件。
+- 签到码只从 Ed 和 Moodle 上教职人员的帖子里读取，然后发给你。整个项目不会访问签到网站，也不会提交签到码。
 - 发消息前，机器人会向 Telegram 确认 `TELEGRAM_CHAT_ID` 是私聊（设置了 `TELEGRAM_ALLOWED_USERNAME` 的话，还会确认是这个
   用户的私聊）。其他人发来的指令一律静默忽略。
 - 凭据文件权限都是 0600，从不写进日志；Telegram 出错时也不会打印带 token 的网址。

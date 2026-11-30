@@ -60,6 +60,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "health": {"enabled": True, "domains": [], "cert_days": 14, "disk_pct": 85, "mem_mb": 200,
                "swap_pct": 70, "repeat_hours": 12},
     "ontrack": {"enabled": True, "reminder_hours": [72, 24], "relogin_warn_hours": 24},
+    "codes": {"enabled": True, "ocr": True, "classes": []},  # attendance-code reminders (push only, never submit)
     "exams": {"enabled": True, "minutes": 60, "exam_reminder_hours": [168, 24]},
     "calendar": {"enabled": False, "dir": "/var/www/monash-cal"},
     "moodle": {
@@ -923,11 +924,16 @@ def monitor(config_path: Path, database_path: Path, dry_run: bool = False, only:
         import ontrack
         return ontrack.check_ontrack(section, state, tz, esc)
 
+    def check_codes(section: dict, state: State, tz: ZoneInfo) -> list[str]:
+        import codes
+        units = ed_units({**cfg["ed"]}) if cfg["ed"].get("enabled", True) else []
+        return codes.check_codes({**section, "moodle": cfg["moodle"].get("enabled", True)}, state, tz, run_json, units, esc)
+
     def check_exams(section: dict, state: State, tz: ZoneInfo) -> list[str]:
         import portal
         return portal.check_exams(section, state, tz, esc)
 
-    checks = [("ed", check_ed), ("moodle", check_moodle),
+    checks = [("ed", check_ed), ("moodle", check_moodle), ("codes", check_codes),
               ("ontrack", check_ontrack), ("exams", check_exams), ("health", check_health)]
     for name, fn in checks:
         section = cfg.get(name, {})
@@ -1036,7 +1042,7 @@ def send_briefing(config_path: Path, database_path: Path, kind: str, dry_run: bo
             notes.append(health.login_line(health.login_status(run_json), esc))
         except Exception as exc:
             notes.append(f"登录状态检查失败（{type(exc).__name__}）")
-    text = digest_mod.briefing(kind, state, tz, esc, live_due, notes, cfg["moodle"].get("grade_weights") or {})
+    text = digest_mod.briefing(kind, state, tz, esc, live_due, notes, cfg["moodle"].get("grade_weights") or {}, cfg["codes"])
     if dry_run:
         print(text)
     else:
@@ -1050,7 +1056,7 @@ def main() -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true", help="print instead of sending to Telegram")
-    parser.add_argument("--only", choices=["ed", "moodle", "ontrack", "exams", "health"])
+    parser.add_argument("--only", choices=["ed", "moodle", "codes", "ontrack", "exams", "health"])
     parser.add_argument("--test-telegram", action="store_true", help="send a test message and exit")
     parser.add_argument("--sample", action="store_true", help="send the newest Ed thread / Moodle notice as a format sample")
     parser.add_argument("--briefing", choices=["daily", "weekly"], help="send the daily / weekly briefing and exit")

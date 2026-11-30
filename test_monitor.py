@@ -30,7 +30,7 @@ class Tests(unittest.TestCase):
 
     def test_flow(self):
         with tempfile.TemporaryDirectory() as d:
-            d=Path(d); cfg=d/"c.json"; cfg.write_text('{"calendar":{"enabled":false},"health":{"enabled":false},"ontrack":{"enabled":false},"exams":{"enabled":false}}'); db=d/"s.db"
+            d=Path(d); cfg=d/"c.json"; cfg.write_text('{"codes":{"enabled":false},"calendar":{"enabled":false},"health":{"enabled":false},"ontrack":{"enabled":false},"exams":{"enabled":false}}'); db=d/"s.db"
             fake=Fake(); sent=[]
             with patch.object(monitor,"run_json",fake), patch.object(monitor,"telegram_send",sent.append):
                 self.assertEqual(monitor.monitor(cfg,db),0)
@@ -53,5 +53,6 @@ class Tests(unittest.TestCase):
             with patch.object(monitor,"run_json",boom), patch.object(monitor,"telegram_send",sent.append):
                 self.assertEqual(monitor.monitor(cfg,db),1); self.assertEqual(monitor.monitor(cfg,db),1)
             self.assertEqual(sum("moodle-login.sh" in s for s in sent),1)
+            self.assertEqual(sum(s.count("moodle-login.sh") for s in sent),1)  # the codes check doesn't repeat it
 
 if __name__=="__main__": unittest.main()

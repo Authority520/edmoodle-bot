@@ -14,7 +14,11 @@
     "enabled": true,
     "base_url": "https://learning.monash.edu",
     "due_days": 30,
-    "reminder_hours": [72, 24, 3],
+    "reminder_hours": [
+      72,
+      24,
+      3
+    ],
     "news": true,
     "grades": true,
     "grade_weights": {},
@@ -27,13 +31,24 @@
   },
   "ontrack": {
     "enabled": true,
-    "reminder_hours": [72, 24],
+    "reminder_hours": [
+      72,
+      24
+    ],
     "relogin_warn_hours": 24
+  },
+  "codes": {
+    "enabled": true,
+    "ocr": true,
+    "classes": []
   },
   "exams": {
     "enabled": true,
     "minutes": 60,
-    "exam_reminder_hours": [168, 24]
+    "exam_reminder_hours": [
+      168,
+      24
+    ]
   },
   "calendar": {
     "enabled": false,

@@ -35,6 +35,7 @@ COMMANDS = [
     ("today", "今天和 48 小时内的截止"),
     ("week", "未来 7 天概览"),
     ("due", "接下来的截止日期"),
+    ("code", "近期的签到码（只提醒，不自动提交）"),
     ("grades", "成绩、WAM 估算和离及格还差多少"),
     ("exams", "考试时间、地点和倒计时"),
     ("ontrack", "OnTrack 任务进度"),
@@ -61,11 +62,11 @@ def load():
 
 
 def cmd_today(cfg, tz, state):
-    return digest.briefing("daily", state, tz, monitor.esc, None, None, cfg["moodle"].get("grade_weights") or {})
+    return digest.briefing("daily", state, tz, monitor.esc, None, None, cfg["moodle"].get("grade_weights") or {}, cfg["codes"])
 
 
 def cmd_week(cfg, tz, state):
-    text = digest.briefing("weekly", state, tz, monitor.esc, None, None, cfg["moodle"].get("grade_weights") or {})
+    text = digest.briefing("weekly", state, tz, monitor.esc, None, None, cfg["moodle"].get("grade_weights") or {}, cfg["codes"])
     return text.replace("下周概览", "未来 7 天", 1)
 
 
@@ -76,6 +77,11 @@ def cmd_due(cfg, tz, state):
     text = digest.task_block(items, now, monitor.esc, "⏰ <b>未来两周的截止</b>", "近期没有截止 ✨", limit=15)
     note = "" if open_flag else "\n<i>（完成状态要等下一次检查后才准确）</i>"
     return text + note
+
+
+def cmd_code(cfg, tz, state):
+    import codes
+    return codes.summary(state, tz, cfg["codes"], monitor.esc)
 
 
 def cmd_grades(cfg, tz, state):
@@ -171,7 +177,7 @@ def cmd_okta(cfg, tz, cookie: str) -> str:
     return "\n".join(lines)
 
 
-HELP_GROUPS = [("📅 日程", ["today", "week", "due"]),
+HELP_GROUPS = [("📅 日程", ["today", "week", "due", "code"]),
                ("🎓 学业", ["grades", "exams", "ontrack", "remind"]), ("⚙️ 系统", ["status", "okta", "help"])]
 
 
@@ -184,7 +190,7 @@ def cmd_help(cfg, tz, state):
     return "\n".join(out)
 
 
-HANDLERS = {"today": cmd_today, "week": cmd_week, "due": cmd_due, "grades": cmd_grades,
+HANDLERS = {"today": cmd_today, "week": cmd_week, "due": cmd_due, "code": cmd_code, "grades": cmd_grades,
             "ontrack": cmd_ontrack, "remind": cmd_remind, "exams": cmd_exams, "status": cmd_status,
             "help": cmd_help, "start": cmd_help}
 

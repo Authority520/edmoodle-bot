@@ -94,13 +94,13 @@ class Bot(unittest.TestCase):
             st = test_digest.make_state(d)
             cfg = monitor.deep_merge(monitor.DEFAULT_CONFIG, {})
             tz = test_digest.TZ
-            for name in ("today", "week", "due", "grades", "exams", "ontrack", "help"):
+            for name in ("today", "week", "due", "code", "grades", "exams", "ontrack", "help"):
                 out = bot.HANDLERS[name](cfg, tz, st)
                 self.assertTrue(out and isinstance(out, str), name)
             self.assertIn("Quiz", bot.cmd_due(cfg, tz, st))
-            for gone in ("code", "att", "attweek"):
+            for gone in ("att", "attweek"):  # no attendance-site features: rates, signed/not-signed report
                 self.assertNotIn(gone, bot.HANDLERS)
-            self.assertNotIn("签到", bot.cmd_help(cfg, tz, st))
+            self.assertIn("不自动提交", bot.cmd_help(cfg, tz, st))
 
 
 class AutoWeights(unittest.TestCase):

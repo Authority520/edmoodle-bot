@@ -453,7 +453,7 @@ def task_block(items: list[dict], now: datetime, esc: Callable, title: str, empt
 # ---------------------------------------------------------------- briefing
 
 def briefing(kind: str, state, tz, esc: Callable, live_due: list[dict] | None = None,
-             notes: list[str] | None = None, weights: dict | None = None) -> str:
+             notes: list[str] | None = None, weights: dict | None = None, codes_cfg: dict | None = None) -> str:
     now = datetime.now(tz)
     today = now.date()
     days = 1 if kind == "daily" else 7
@@ -462,6 +462,20 @@ def briefing(kind: str, state, tz, esc: Callable, live_due: list[dict] | None = 
     title = (f"☀️ <b>早报 · {today.month}月{today.day}日 {WEEKDAYS[today.weekday()]}</b>" if kind == "daily"
              else f"🗓 <b>下周概览 · {start.month}/{start.day} – {(end - timedelta(days=1)).month}/{(end - timedelta(days=1)).day}</b>")
     parts = [title]
+
+    # attendance codes posted for classes in this window (reminder only, never submitted)
+    if codes_cfg and codes_cfg.get("enabled", True):
+        try:
+            import codes as codes_mod
+            ahead = 0 if kind == "daily" else 7
+            found = [c for c in codes_mod.recent(state, tz, codes_cfg, days_back=0, days_ahead=ahead)
+                     if (c.day or "") >= start.isoformat()]
+            if found:
+                parts.append("🔑 <b>签到码</b>\n" + "\n".join(
+                    f"• {esc(c.day or '')} {esc(c.time or '')} {esc(c.unit)} {esc(c.kind.title())} {c.number:02d} → "
+                    f"<code>{esc(c.code)}</code>" for c in found))
+        except Exception:
+            pass
 
     # deadlines: daily = next 48h, weekly = next 7 days; done and not-done shown in separate groups
     horizon = now + (timedelta(hours=48) if kind == "daily" else timedelta(days=8))

@@ -27,6 +27,9 @@ submits or changes anything on Ed, Moodle, OnTrack or the portal.
 - **Grades and WAM estimate** — per-unit mark from weighted Moodle items (weights read from names like
   `Assignment 1 (Weight: 12%)`, plus your own `grade_weights`), what you still need on the rest to pass,
   and a first-year WAM estimate (MPU units excluded).
+- **Attendance-code reminders** — finds attendance codes that staff post on Ed and Moodle (in text, or in
+  table images read with OCR), pushes each new one, lists them with `/code` and in the briefings. It only
+  reminds you: it never opens the attendance site and never submits a code.
 - **OnTrack** — task status changes, new tutor comments, target-date reminders, and a progress summary.
   The OnTrack login can renew itself from a saved Okta browser session.
 - **Exams** — exam timetable from the student portal: new or changed exams, removed exams, a 7-day and
@@ -46,6 +49,7 @@ submits or changes anything on Ed, Moodle, OnTrack or the portal.
 | `/today` | Today's briefing: deadlines in the next 48 h, exams, unfinished Ed lessons |
 | `/week` | The next 7 days, plus grades |
 | `/due` | Deadlines in the next two weeks, finished ones folded away |
+| `/code` | Attendance codes found for the last 3 and next 7 days (reminder only, never submitted) |
 | `/grades` | Marks per unit, WAM estimate, what you need to pass |
 | `/exams` | Exam times, places and countdown |
 | `/ontrack` | OnTrack task progress |
@@ -64,6 +68,8 @@ submits or changes anything on Ed, Moodle, OnTrack or the portal.
 - A Telegram bot from [@BotFather](https://t.me/BotFather).
 
 OnTrack and the student portal are optional and talk to their web APIs directly — no extra tools.
+For codes posted as images, install [tesseract](https://github.com/tesseract-ocr/tesseract)
+(`sudo apt install tesseract-ocr`); Pillow (`pip install pillow`) is optional and improves small screenshots.
 
 ## Install
 
@@ -142,6 +148,10 @@ Ed and Moodle credentials stay inside the CLIs' own caches. Never commit any of 
 | `ontrack.enabled` | `true` | Watch OnTrack (silent until you sign in) |
 | `ontrack.reminder_hours` | `[72, 24]` | Reminders before a task's target date |
 | `ontrack.relogin_warn_hours` | `24` | Warn this long before the OnTrack login expires when nothing can renew it |
+| **`codes`** | | |
+| `codes.enabled` | `true` | Attendance-code reminders from Ed / Moodle posts |
+| `codes.ocr` | `true` | Read codes from images in posts (needs `tesseract`) |
+| `codes.classes` | `[]` | Only your classes, e.g. `["ABC1001 applied 5", "ABC1002 workshop 2"]`; empty = every class |
 | **`exams`** | | |
 | `exams.enabled` | `true` | Watch the exam timetable (silent until you connect the portal) |
 | `exams.minutes` | `60` | Check at most this often |
@@ -227,6 +237,8 @@ is not `learning.monash.edu`, edit the host in `renew/extension/manifest.json` a
 - Only `moodle` and `edstem` commands run, every one must ask for `--json`, and known mutation verbs
   (`submit`, `post`, `reply`, `delete`, `--yes`, …) are rejected before anything runs.
 - OnTrack is read through an allow-list of GET paths; the portal only reads the exam events.
+- Attendance codes are only read from staff posts on Ed and Moodle and sent to you. Nothing in this project
+  talks to the attendance site or submits a code.
 - Before sending, the bot checks with Telegram that `TELEGRAM_CHAT_ID` is a private chat (and, if set, owned
   by `TELEGRAM_ALLOWED_USERNAME`). Commands from anyone else are ignored silently.
 - Secrets are written with mode 0600 and never logged; Telegram errors never print the token URL.
