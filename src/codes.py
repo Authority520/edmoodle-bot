@@ -249,6 +249,12 @@ def _epoch(value: Any) -> int:
 
 
 
+def unit_label(value: Any, fallback: str) -> str:
+    """'ABC1001 - Semester 1 2026' -> 'ABC1001'; empty or missing -> fallback."""
+    parts = str(value or "").split()
+    return parts[0].upper() if parts else fallback
+
+
 def _store(state, codes: list[Code]) -> list[Code]:
     fresh = []
     for c in codes:
@@ -264,7 +270,7 @@ def collect_ed_codes(cfg: dict, state, run_json: Callable, units: list[dict], tz
     found: list[Code] = []
     for unit in units:
         uid = unit["id"]
-        short = str(unit.get("code") or "").split()[0].upper()
+        short = unit_label(unit.get("code") or unit.get("name"), f"Ed {uid}")
         threads = run_json(["edstem", "threads", "search", str(uid), "attendance", "--since", "21d",
                             "--limit", "10", "--json"])
         threads = threads if isinstance(threads, list) else threads.get("items", []) if isinstance(threads, dict) else []
@@ -310,7 +316,7 @@ def collect_moodle_codes(cfg: dict, state, run_json: Callable, tz) -> list[Code]
         seen = state.get("codes:posts", key)
         if seen and seen[1].get("stamp") == stamp:
             continue
-        unit = str(n.get("unit_code") or "").split()[0].upper()
+        unit = unit_label(n.get("unit_code"), "Moodle")
         posted = int(post.get("time_created") or time.time())
         ref_year = datetime.fromtimestamp(posted, tz).year
         source = f"Moodle {unit} 公告"

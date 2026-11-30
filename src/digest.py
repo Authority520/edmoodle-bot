@@ -46,7 +46,7 @@ def deadlines(state, tz) -> list[dict]:
         unit = str(d.get("unit_code") or "").split()[0] if d.get("unit_code") else ""
         url = d.get("url")
         if not url and d.get("type") and d.get("activity_id"):
-            url = f"https://learning.monash.edu/mod/{d['type']}/view.php?id={d['activity_id']}"
+            url = f"{_moodle_base(state)}/mod/{d['type']}/view.php?id={d['activity_id']}"
         sub = subs.get(str(d.get("id")))
         done = open_ids is not None and str(d.get("id")) not in open_ids
         if sub and sub.get("done"):
@@ -64,7 +64,7 @@ def deadlines(state, tz) -> list[dict]:
         except ValueError:
             continue
         out.append({"when": when, "unit": unit_codes.get(course, "Ed"), "title": l.get("title") or "Lesson",
-                    "kind": "ed lesson", "url": f"https://edstem.org/au/courses/{course}/lessons/{l.get('id')}",
+                    "kind": "ed lesson", "url": f"https://edstem.org/{_ed_region(state)}/courses/{course}/lessons/{l.get('id')}",
                     "uid": f"ed-lesson-{l.get('id')}", "done": l.get("status") == "completed"})
     # Moodle can list the same activity twice (e.g. assignment + calendar event): keep one
     seen, unique = set(), []
@@ -93,6 +93,16 @@ def deadlines(state, tz) -> list[dict]:
     return sorted(out, key=lambda x: x["when"])
 
 
+def _moodle_base(state) -> str:
+    row = state.flag("moodle:base_url")  # set by every monitor run from config moodle.base_url
+    return (row[0] if row else "https://learning.monash.edu").rstrip("/")
+
+
+def _ed_region(state) -> str:
+    row = state.flag("ed:region")  # set by every monitor run from config ed.region
+    return row[0] if row else "au"
+
+
 def _unit_codes(state) -> dict[str, str]:
     row = state.flag("ed:unit_codes")
     return json.loads(row[0]) if row else {}
@@ -119,7 +129,7 @@ def unfinished_lessons(state, tz) -> list[dict]:
         course = source.split(":")[-1]
         out.append({"unit": codes.get(course, "Ed"), "title": str(l.get("title") or "Lesson").strip(),
                     "module": l.get("moduleName"), "opened": opened, "status": l.get("status"),
-                    "url": f"https://edstem.org/au/courses/{course}/lessons/{l.get('id')}",
+                    "url": f"https://edstem.org/{_ed_region(state)}/courses/{course}/lessons/{l.get('id')}",
                     "behind": bool(opened and now - opened > timedelta(days=7))})
     return sorted(out, key=lambda x: (x["unit"], x["opened"] or now))
 

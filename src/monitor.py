@@ -904,12 +904,24 @@ def apply_reminders(state: "State", cfg: dict) -> None:
         cfg["ontrack"]["reminder_hours"] = hours
 
 
+def configure_sites(cfg: dict, state: "State") -> None:
+    """Remember the configured Moodle site and Ed region for links built later (briefings, /due, ICS)
+    and for which host may receive the Moodle cookie."""
+    base = str(cfg["moodle"].get("base_url", "https://learning.monash.edu")).rstrip("/")
+    media.MOODLE_HOST = urllib.parse.urlparse(base).hostname or media.MOODLE_HOST
+    for name, value in (("moodle:base_url", base), ("ed:region", str(cfg["ed"].get("region", "au")))):
+        if (state.flag(name) or (None,))[0] != value:
+            state.set_flag(name, value)
+    state.commit()
+
+
 def monitor(config_path: Path, database_path: Path, dry_run: bool = False, only: str | None = None) -> int:
     user_cfg = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
     cfg = deep_merge(DEFAULT_CONFIG, user_cfg)
     tz = ZoneInfo(cfg["timezone"])
     state = State(database_path)
     apply_reminders(state, cfg)
+    configure_sites(cfg, state)
     first_run = state.flag("online") is None
     lines: list[str] = []
     alerts: list[str] = []

@@ -258,6 +258,8 @@ def main() -> int:
             if not text.startswith("/") or not is_owner(msg):
                 continue  # silently ignore everyone else and non-commands
             parts = text[1:].split()
+            if not parts:
+                continue  # just "/"
             name, args = parts[0].split("@")[0].lower(), parts[1:]
             if name == "okta":
                 cookie = okta_cookie_from(text)
@@ -283,7 +285,10 @@ def main() -> int:
                 continue
             handler = HANDLERS.get(name)
             if not handler:
-                monitor.telegram_send("不认识这个指令，发 /help 看看可用的指令。")
+                try:
+                    monitor.telegram_send("不认识这个指令，发 /help 看看可用的指令。")
+                except Exception as exc:
+                    print(f"reply error: {type(exc).__name__}", file=sys.stderr, flush=True)
                 continue
             try:
                 cfg, tz, state = load()

@@ -122,8 +122,9 @@ cp ~/monash-monitor/app/examples/config.example.json ~/monash-monitor/config/con
    the `MoodleSession` cookie from your browser. `bin/secret-tool` is a small file-backed stand-in for
    libsecret so moodle-cli can cache its session on a server without a keyring (it is put on the PATH by
    `env.sh`).
-3. **Telegram** — run `~/monash-monitor/app/scripts/setup-telegram.sh`: paste the bot token, send your bot any message,
-   and it writes `secrets/telegram.env` and sends a test message. (Or copy `examples/telegram.env.example` there by hand.)
+3. **Telegram** — run `~/monash-monitor/app/scripts/setup-telegram.sh`: paste the bot token, send your bot any message
+   in a private chat, confirm it's you, and it writes `secrets/telegram.env` (chat id and username lock) and sends a
+   test message. (Or copy `examples/telegram.env.example` there by hand.)
 4. **OnTrack** (optional) — `scripts/ontrack-login.sh` (paste the `refresh_token` cookie), and/or `scripts/okta-login.sh` or
    `/okta` with your `monashuni.okta.com` cookie so the OnTrack login renews itself.
 5. **Exams** (optional) — `scripts/portal-login.sh`; the steps are in the comment at the top of the script.
@@ -232,8 +233,8 @@ Chrome extension (renew/extension) ──HTTP, 127.0.0.1 only──▶ Mac agent
   and reads the student-portal login when you open `home.student.monash`. It sends them only to the agent on
   `127.0.0.1:47321`, with a local token; a heartbeat runs every 30 minutes. The popup shows the last result
   and has a "check now" button.
-- The **agent** (launchd, standard-library Python) accepts requests only from a `chrome-extension://` origin
-  with the token, throttles, and forwards over SSH. It stores only a hash of each value, never the value.
+- The **agent** (launchd, standard-library Python) needs the local token on every request and refuses any
+  request sent from a web page (any `Origin` other than `chrome-extension://`); it throttles and forwards over SSH. It stores only a hash of each value, never the value.
 - On the **server**, `src/renew_recv.py` replaces a login only when the server's own one has stopped working (or,
   for Okta, when the pushed session lasts clearly longer) and the pushed one works. Then it renews OnTrack
   and sends a Telegram notice. It logs to `data/renew.log` without login values.

@@ -111,8 +111,8 @@ cp ~/monash-monitor/app/examples/config.example.json ~/monash-monitor/config/con
 2. **Moodle** —— `moodle auth login`。没有图形界面的服务器上，运行 `~/monash-monitor/app/scripts/moodle-login.sh`，
    粘贴浏览器里的 `MoodleSession` cookie。`bin/secret-tool` 是一个用文件代替系统密钥环（libsecret）的小工具，
    让 moodle-cli 在没有密钥环的服务器上也能缓存登录（`env.sh` 会把它加进 PATH）。
-3. **Telegram** —— 运行 `~/monash-monitor/app/scripts/setup-telegram.sh`：粘贴机器人 token，给机器人随便发一条消息，
-   它会写好 `secrets/telegram.env` 并发一条测试消息。（也可以手动把 `examples/telegram.env.example` 复制过去填写。）
+3. **Telegram** —— 运行 `~/monash-monitor/app/scripts/setup-telegram.sh`：粘贴机器人 token，在私聊里给机器人随便发一条消息，
+   确认是你本人后，它会写好 `secrets/telegram.env`（chat id 和用户名锁）并发一条测试消息。（也可以手动把 `examples/telegram.env.example` 复制过去填写。）
 4. **OnTrack**（可选）—— 运行 `scripts/ontrack-login.sh`（粘贴 `refresh_token` cookie）；也可以用 `scripts/okta-login.sh` 或
    `/okta` 提交 `monashuni.okta.com` 的 cookie，让 OnTrack 登录自动续期。
 5. **考试**（可选）—— 运行 `scripts/portal-login.sh`，步骤写在脚本开头的注释里。
@@ -219,8 +219,8 @@ Chrome 扩展（renew/extension）──HTTP，只连 127.0.0.1──▶ Mac 后
 - **扩展**盯着 Okta（`monashuni.okta.com`）和 Moodle（`learning.monash.edu`）的登录 cookie，打开
   `home.student.monash` 时读取学生门户登录。它只把这些发给本机 `127.0.0.1:47321` 上的后台程序，带一个本地令牌；
   每 30 分钟还会自动检查一次。点开扩展图标能看到上次结果，还有“立即检查”按钮。
-- **后台程序**（由 launchd 运行，纯标准库 Python）只接受来自 `chrome-extension://` 且带正确令牌的请求，
-  会控制频率，再通过 SSH 转发。它只保存每个值的哈希，从不保存值本身。
+- **后台程序**（由 launchd 运行，纯标准库 Python）每个请求都要带本地令牌，并拒绝一切来自网页的请求
+  （`Origin` 不是 `chrome-extension://` 的），会控制频率，再通过 SSH 转发。它只保存每个值的哈希，从不保存值本身。
 - **服务器**上的 `src/renew_recv.py` 只在服务器自己的登录已经失效（Okta 则是推送来的会话明显更长）、
   且推送来的登录能用时才替换，然后续上 OnTrack，并发一条 Telegram 通知。日志写在 `data/renew.log`，不含登录值。
 
