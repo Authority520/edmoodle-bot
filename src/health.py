@@ -104,8 +104,8 @@ def login_status(run_json: Callable) -> list[tuple[str, bool, str]]:
 
 
 # how to sign in again, per service
-FIX = {"Moodle": "moodle-login.sh", "Ed": "edstem auth login", "OnTrack": "/okta 或 ontrack-login.sh",
-       "学生门户": "portal-login.sh"}
+FIX = {"Moodle": "scripts/moodle-login.sh", "Ed": "edstem auth login", "OnTrack": "/okta 或 scripts/ontrack-login.sh",
+       "学生门户": "scripts/portal-login.sh"}
 RENEWABLE = {"Moodle", "OnTrack", "学生门户"}  # covered by the optional Chrome renew extension (renew/)
 
 

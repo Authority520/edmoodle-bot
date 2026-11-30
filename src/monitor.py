@@ -963,13 +963,13 @@ def monitor(config_path: Path, database_path: Path, dry_run: bool = False, only:
                     soon = cfg.get("ontrack", {}).get("relogin_warn_hours", 24)
                     if exp is not None and (exp - datetime.now(exp.tzinfo)) <= timedelta(hours=soon):
                         alerts.append(f"🔐 <b>OnTrack 登录将于 {exp.astimezone(tz):%m/%d %H:%M} 过期</b>，服务器没法自己续上。"
-                                      "在 Telegram 发 /okta 更新 Okta 登录，或在服务器运行 <code>ontrack-login.sh</code>")
+                                      "在 Telegram 发 /okta 更新 Okta 登录，或在服务器运行 <code>scripts/ontrack-login.sh</code>")
                 elif type(exc).__name__ == "PortalAuthError":
                     alerts.append("⚠️ 学生门户登录失效，考试表暂时读不到。"
-                                  "在服务器运行 <code>portal-login.sh</code> 重新连接")
+                                  "在服务器运行 <code>scripts/portal-login.sh</code> 重新连接")
                 elif isinstance(exc, AuthFailure):
                     hint = ("Ed token 失效：在服务器运行 <code>edstem auth login</code>" if name == "ed" else
-                            "Moodle 登录已过期：在服务器运行 <code>moodle-login.sh</code>")
+                            "Moodle 登录已过期：在服务器运行 <code>scripts/moodle-login.sh</code>")
                     alerts.append(f"⚠️ {hint}")
                 else:
                     alerts.append(f"⚠️ {name.capitalize()} 检查失败：<code>{esc(str(exc)[:300])}</code>")

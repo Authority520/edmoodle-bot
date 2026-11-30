@@ -48,6 +48,18 @@
 | `/status` | 登录状态和服务器健康 |
 | `/help` | 指令列表 |
 
+## 目录结构
+
+```
+src/        Python 代码（monitor.py 负责检查，bot.py 负责指令，每个数据源一个模块）
+scripts/    脚本入口：run-once.sh、setup-telegram.sh、*-login.sh、renew-recv.sh、env.sh
+bin/        secret-tool：给没有密钥环的服务器用的文件版密钥环，供 moodle-cli 使用
+deploy/     systemd 服务文件，以及日历订阅可选的 nginx 配置
+examples/   config.example.json、telegram.env.example
+renew/      可选的自动续期 Mac 端：Chrome 扩展 + launchd 后台程序
+tests/      单元测试（不联网、不需要账号）
+```
+
 ## 运行要求
 
 - 带 systemd 的 Linux（在 Ubuntu LTS 上测试过），Python 3.11+（只用标准库）。
@@ -67,7 +79,7 @@ Pillow（`pip install pillow`）可选，能提高小截图的识别率。
 
 ```
 ~/monash-monitor/
-  app/       本仓库
+  app/       本仓库（见“目录结构”）
   config/    config.json
   data/      state.sqlite3（第一次运行时创建）
   secrets/   telegram.env、ontrack.env、okta.cookie、portal.json、calendar.token、keyring/（权限 0600）
@@ -77,20 +89,20 @@ Pillow（`pip install pillow`）可选，能提高小截图的识别率。
 ```bash
 mkdir -p ~/monash-monitor/{config,data,secrets} && chmod 700 ~/monash-monitor/secrets
 git clone https://github.com/Authority520/edmoodle-bot ~/monash-monitor/app
-cp ~/monash-monitor/app/config.example.json ~/monash-monitor/config/config.json
+cp ~/monash-monitor/app/examples/config.example.json ~/monash-monitor/config/config.json
 ```
 
 1. **Ed** —— `edstem auth login`。
-2. **Moodle** —— `moodle auth login`。没有图形界面的服务器上，运行 `~/monash-monitor/app/moodle-login.sh`，
+2. **Moodle** —— `moodle auth login`。没有图形界面的服务器上，运行 `~/monash-monitor/app/scripts/moodle-login.sh`，
    粘贴浏览器里的 `MoodleSession` cookie。`bin/secret-tool` 是一个用文件代替系统密钥环（libsecret）的小工具，
    让 moodle-cli 在没有密钥环的服务器上也能缓存登录（`env.sh` 会把它加进 PATH）。
-3. **Telegram** —— 运行 `~/monash-monitor/app/setup-telegram.sh`：粘贴机器人 token，给机器人随便发一条消息，
-   它会写好 `secrets/telegram.env` 并发一条测试消息。（也可以手动把 `telegram.env.example` 复制过去填写。）
-4. **OnTrack**（可选）—— 运行 `ontrack-login.sh`（粘贴 `refresh_token` cookie）；也可以用 `okta-login.sh` 或
+3. **Telegram** —— 运行 `~/monash-monitor/app/scripts/setup-telegram.sh`：粘贴机器人 token，给机器人随便发一条消息，
+   它会写好 `secrets/telegram.env` 并发一条测试消息。（也可以手动把 `examples/telegram.env.example` 复制过去填写。）
+4. **OnTrack**（可选）—— 运行 `scripts/ontrack-login.sh`（粘贴 `refresh_token` cookie）；也可以用 `scripts/okta-login.sh` 或
    `/okta` 提交 `monashuni.okta.com` 的 cookie，让 OnTrack 登录自动续期。
-5. **考试**（可选）—— 运行 `portal-login.sh`，步骤写在脚本开头的注释里。
-6. **第一次运行** —— `~/monash-monitor/app/run-once.sh`。第一次只记录当前状态作为基线（并发一条“已上线”消息），
-   不会把旧帖子一股脑推给你。`run-once.sh --dry-run` 只打印、不发送。
+5. **考试**（可选）—— 运行 `scripts/portal-login.sh`，步骤写在脚本开头的注释里。
+6. **第一次运行** —— `~/monash-monitor/app/scripts/run-once.sh`。第一次只记录当前状态作为基线（并发一条“已上线”消息），
+   不会把旧帖子一股脑推给你。`scripts/run-once.sh --dry-run` 只打印、不发送。
 
 ### 凭据
 
@@ -105,7 +117,7 @@ Ed 和 Moodle 的登录信息留在两个命令行工具自己的缓存里。以
 
 ## 配置
 
-`config/config.json` 会覆盖在 `monitor.py` 里的默认值之上，只写你要改的项就行。
+`config/config.json` 会覆盖在 `src/monitor.py` 里的默认值之上，只写你要改的项就行。
 
 | 配置项 | 默认值 | 含义 |
 |---|---|---|
@@ -147,7 +159,7 @@ Ed 和 Moodle 的登录信息留在两个命令行工具自己的缓存里。以
 | `exams.exam_reminder_hours` | `[168, 24]` | 每场考试前多少小时提醒 |
 | **`calendar`** | | |
 | `calendar.enabled` | `false` | 生成截止和考试的 `.ics` 日历文件 |
-| `calendar.dir` | `/var/www/monash-cal` | 日历文件写到哪；文件名是一串随机密钥（`secrets/calendar.token`），参考 `systemd/monash-cal.nginx.conf` |
+| `calendar.dir` | `/var/www/monash-cal` | 日历文件写到哪；文件名是一串随机密钥（`secrets/calendar.token`），参考 `deploy/nginx/monash-cal.conf` |
 | **`health`** | | |
 | `health.enabled` | `true` | 服务器健康预警 |
 | `health.domains` | `[]` | 要监控 TLS 证书的域名 |
@@ -159,7 +171,7 @@ Ed 和 Moodle 的登录信息留在两个命令行工具自己的缓存里。以
 
 ## 用 systemd 部署
 
-`systemd/` 里的服务文件默认用户是 `ubuntu`、目录是 `/home/ubuntu/monash-monitor`。不一样的话改掉 `User`、
+`deploy/systemd/` 里的服务文件默认用户是 `ubuntu`、目录是 `/home/ubuntu/monash-monitor`。不一样的话改掉 `User`、
 `Group`、`HOME` 和路径；两个早报/周报定时器里的时区也改成你的。
 
 | 服务 | 作用 |
@@ -170,14 +182,14 @@ Ed 和 Moodle 的登录信息留在两个命令行工具自己的缓存里。以
 | `monash-briefing-weekly.timer` | 每周日 20:00 下周概览 |
 
 ```bash
-sudo cp ~/monash-monitor/app/systemd/*.service ~/monash-monitor/app/systemd/*.timer /etc/systemd/system/
+sudo cp ~/monash-monitor/app/deploy/systemd/* /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now monash-monitor.timer monash-bot.service monash-briefing-daily.timer monash-briefing-weekly.timer
 journalctl -u monash-monitor.service -n 50
 ```
 
-其他常用运行方式：`run-once.sh --only moodle`、`run-once.sh --briefing daily --dry-run`、
-`run-once.sh --sample`（把最新一条 Ed 帖子和 Moodle 公告作为格式示例发出来）、`run-once.sh --calendar`。
+其他常用运行方式：`scripts/run-once.sh --only moodle`、`scripts/run-once.sh --briefing daily --dry-run`、
+`scripts/run-once.sh --sample`（把最新一条 Ed 帖子和 Moodle 公告作为格式示例发出来）、`scripts/run-once.sh --calendar`。
 
 ## 自动续期登录（可选，需要 macOS + Chrome）
 
@@ -194,7 +206,7 @@ Chrome 扩展（renew/extension）──HTTP，只连 127.0.0.1──▶ Mac 后
   每 30 分钟还会自动检查一次。点开扩展图标能看到上次结果，还有“立即检查”按钮。
 - **后台程序**（由 launchd 运行，纯标准库 Python）只接受来自 `chrome-extension://` 且带正确令牌的请求，
   会控制频率，再通过 SSH 转发。它只保存每个值的哈希，从不保存值本身。
-- **服务器**上的 `renew_recv.py` 只在服务器自己的登录已经失效（Okta 则是推送来的会话明显更长）、
+- **服务器**上的 `src/renew_recv.py` 只在服务器自己的登录已经失效（Okta 则是推送来的会话明显更长）、
   且推送来的登录能用时才替换，然后续上 OnTrack，并发一条 Telegram 通知。日志写在 `data/renew.log`，不含登录值。
 
 安装步骤：
@@ -206,7 +218,7 @@ Chrome 扩展（renew/extension）──HTTP，只连 127.0.0.1──▶ Mac 后
    它会创建 SSH 密钥 `~/.ssh/monash_renew`，记录服务器的主机密钥（把它打印的指纹和服务器上的核对一下），
    安装 launchd 后台程序，最后打印一行要加到服务器上的内容。
 2. 在服务器上，把打印出来的那一行加到 `~/.ssh/authorized_keys`。它长这样：
-   `restrict,command="/home/ubuntu/monash-monitor/app/renew-recv.sh" ssh-ed25519 AAAA… monash-renew`，
+   `restrict,command="/home/ubuntu/monash-monitor/app/scripts/renew-recv.sh" ssh-ed25519 AAAA… monash-renew`，
    这把密钥只能运行接收脚本，干不了别的。
 3. 在 Chrome 里：打开 `chrome://extensions` → 开启“开发者模式” → **加载已解压的扩展程序** →
    选 `~/Library/Application Support/MonashRenew/extension`。
@@ -228,12 +240,12 @@ Ed 的 token 不在这套续期里；如果失效了，在服务器上运行 `ed
   用户的私聊）。其他人发来的指令一律静默忽略。
 - 凭据文件权限都是 0600，从不写进日志；Telegram 出错时也不会打印带 token 的网址。
 - 可选的续期功能只会把你自己 Chrome 里的登录发到你自己的服务器：扩展只连 `127.0.0.1`，服务器上的密钥只能运行
-  `renew-recv.sh`。
+  `scripts/renew-recv.sh`。
 
 ## 测试
 
 ```bash
-python3 -m unittest discover -p 'test_*.py'
+python3 -m unittest discover -s tests
 ```
 
 测试使用模拟的命令行输出，不需要联网，也不需要任何账号。

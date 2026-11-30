@@ -1,3 +1,4 @@
+import _src  # noqa: F401  (puts src/ on sys.path)
 import io, tempfile, unittest, unittest.mock
 from contextlib import redirect_stderr
 from datetime import datetime, timezone

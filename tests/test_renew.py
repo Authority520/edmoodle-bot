@@ -1,3 +1,4 @@
+import _src  # noqa: F401  (puts src/ on sys.path)
 import io, json, os, sys, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -5,7 +6,7 @@ from unittest.mock import patch
 import ontrack
 import renew_recv
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "renew"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "renew"))
 import renew_agent  # noqa: E402
 
 

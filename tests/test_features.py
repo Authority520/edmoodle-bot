@@ -1,3 +1,4 @@
+import _src  # noqa: F401  (puts src/ on sys.path)
 import os, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch

@@ -2,7 +2,7 @@
 
 Everything lives under one directory, `$MONASH_MONITOR_HOME` (default `~/monash-monitor`):
 
-    app/      this code
+    app/      this repository (code in app/src, scripts in app/scripts)
     config/   config.json
     data/     state.sqlite3
     secrets/  telegram.env, ontrack.env, okta.cookie, portal.json, calendar.token, keyring/ (all 0600)

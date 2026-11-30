@@ -7,9 +7,9 @@ Wants=network-online.target
 Type=oneshot
 User=ubuntu
 Group=ubuntu
-WorkingDirectory=/home/ubuntu/monash-monitor/app
+WorkingDirectory=/home/ubuntu/monash-monitor/app/src
 Environment=HOME=/home/ubuntu
-ExecStart=/bin/bash /home/ubuntu/monash-monitor/app/run-once.sh --briefing %i
+ExecStart=/bin/bash /home/ubuntu/monash-monitor/app/scripts/run-once.sh --briefing %i
 TimeoutStartSec=300
 Nice=10
 MemoryMax=400M

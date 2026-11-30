@@ -58,6 +58,18 @@ submits or changes anything on Ed, Moodle, OnTrack or the portal.
 | `/status` | Login status and server health |
 | `/help` | Command list |
 
+## Repository layout
+
+```
+src/        the Python code (monitor.py = checks, bot.py = commands, one module per source)
+scripts/    shell entry points: run-once.sh, setup-telegram.sh, *-login.sh, renew-recv.sh, env.sh
+bin/        secret-tool, a file-backed keyring stand-in for moodle-cli on headless servers
+deploy/     systemd units and an optional nginx config for the calendar feed
+examples/   config.example.json, telegram.env.example
+renew/      optional Mac side of the login renewal: Chrome extension + launchd agent
+tests/      unit tests (no network, no accounts)
+```
+
 ## Requirements
 
 - Linux with systemd (tested on Ubuntu LTS), Python 3.11+ (standard library only).
@@ -77,7 +89,7 @@ The code expects one directory, `$MONASH_MONITOR_HOME` (default `~/monash-monito
 
 ```
 ~/monash-monitor/
-  app/       this repository
+  app/       this repository (see Repository layout)
   config/    config.json
   data/      state.sqlite3 (created on first run)
   secrets/   telegram.env, ontrack.env, okta.cookie, portal.json, calendar.token, keyring/  (mode 0600)
@@ -87,21 +99,21 @@ The code expects one directory, `$MONASH_MONITOR_HOME` (default `~/monash-monito
 ```bash
 mkdir -p ~/monash-monitor/{config,data,secrets} && chmod 700 ~/monash-monitor/secrets
 git clone https://github.com/Authority520/edmoodle-bot ~/monash-monitor/app
-cp ~/monash-monitor/app/config.example.json ~/monash-monitor/config/config.json
+cp ~/monash-monitor/app/examples/config.example.json ~/monash-monitor/config/config.json
 ```
 
 1. **Ed** — `edstem auth login`.
-2. **Moodle** — `moodle auth login`. On a headless server use `~/monash-monitor/app/moodle-login.sh` and paste
+2. **Moodle** — `moodle auth login`. On a headless server use `~/monash-monitor/app/scripts/moodle-login.sh` and paste
    the `MoodleSession` cookie from your browser. `bin/secret-tool` is a small file-backed stand-in for
    libsecret so moodle-cli can cache its session on a server without a keyring (it is put on the PATH by
    `env.sh`).
-3. **Telegram** — run `~/monash-monitor/app/setup-telegram.sh`: paste the bot token, send your bot any message,
-   and it writes `secrets/telegram.env` and sends a test message. (Or copy `telegram.env.example` there by hand.)
-4. **OnTrack** (optional) — `ontrack-login.sh` (paste the `refresh_token` cookie), and/or `okta-login.sh` or
+3. **Telegram** — run `~/monash-monitor/app/scripts/setup-telegram.sh`: paste the bot token, send your bot any message,
+   and it writes `secrets/telegram.env` and sends a test message. (Or copy `examples/telegram.env.example` there by hand.)
+4. **OnTrack** (optional) — `scripts/ontrack-login.sh` (paste the `refresh_token` cookie), and/or `scripts/okta-login.sh` or
    `/okta` with your `monashuni.okta.com` cookie so the OnTrack login renews itself.
-5. **Exams** (optional) — `portal-login.sh`; the steps are in the comment at the top of the script.
-6. **First run** — `~/monash-monitor/app/run-once.sh`. The first run only records a baseline (and sends one
-   "online" message), so you aren't flooded with old posts. `run-once.sh --dry-run` prints instead of sending.
+5. **Exams** (optional) — `scripts/portal-login.sh`; the steps are in the comment at the top of the script.
+6. **First run** — `~/monash-monitor/app/scripts/run-once.sh`. The first run only records a baseline (and sends one
+   "online" message), so you aren't flooded with old posts. `scripts/run-once.sh --dry-run` prints instead of sending.
 
 ### Secrets
 
@@ -116,7 +128,7 @@ Ed and Moodle credentials stay inside the CLIs' own caches. Never commit any of 
 
 ## Configuration
 
-`config/config.json` is merged over the defaults in `monitor.py`, so you only need the keys you change.
+`config/config.json` is merged over the defaults in `src/monitor.py`, so you only need the keys you change.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -158,7 +170,7 @@ Ed and Moodle credentials stay inside the CLIs' own caches. Never commit any of 
 | `exams.exam_reminder_hours` | `[168, 24]` | Reminders before each exam |
 | **`calendar`** | | |
 | `calendar.enabled` | `false` | Write an `.ics` feed of deadlines and exams |
-| `calendar.dir` | `/var/www/monash-cal` | Where to write it; the file name is a random secret (`secrets/calendar.token`). See `systemd/monash-cal.nginx.conf` |
+| `calendar.dir` | `/var/www/monash-cal` | Where to write it; the file name is a random secret (`secrets/calendar.token`). See `deploy/nginx/monash-cal.conf` |
 | **`health`** | | |
 | `health.enabled` | `true` | Server health alerts |
 | `health.domains` | `[]` | Domains whose TLS certificates to watch |
@@ -170,7 +182,7 @@ Ed and Moodle credentials stay inside the CLIs' own caches. Never commit any of 
 
 ## Deploy with systemd
 
-The units in `systemd/` assume user `ubuntu` and `/home/ubuntu/monash-monitor`; edit `User`, `Group`,
+The units in `deploy/systemd/` assume user `ubuntu` and `/home/ubuntu/monash-monitor`; edit `User`, `Group`,
 `HOME` and the paths if yours differ, and the time zone in the two briefing timers.
 
 | Unit | What it does |
@@ -181,15 +193,15 @@ The units in `systemd/` assume user `ubuntu` and `/home/ubuntu/monash-monitor`; 
 | `monash-briefing-weekly.timer` | Weekly preview on Sunday 20:00 |
 
 ```bash
-sudo cp ~/monash-monitor/app/systemd/*.service ~/monash-monitor/app/systemd/*.timer /etc/systemd/system/
+sudo cp ~/monash-monitor/app/deploy/systemd/* /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now monash-monitor.timer monash-bot.service monash-briefing-daily.timer monash-briefing-weekly.timer
 journalctl -u monash-monitor.service -n 50
 ```
 
-Other useful runs: `run-once.sh --only moodle`, `run-once.sh --briefing daily --dry-run`,
-`run-once.sh --sample` (send the newest Ed thread and Moodle notice as a format sample),
-`run-once.sh --calendar`.
+Other useful runs: `scripts/run-once.sh --only moodle`, `scripts/run-once.sh --briefing daily --dry-run`,
+`scripts/run-once.sh --sample` (send the newest Ed thread and Moodle notice as a format sample),
+`scripts/run-once.sh --calendar`.
 
 ## Automatic login renewal (optional, macOS + Chrome)
 
@@ -207,7 +219,7 @@ Chrome extension (renew/extension) ──HTTP, 127.0.0.1 only──▶ Mac agent
   and has a "check now" button.
 - The **agent** (launchd, standard-library Python) accepts requests only from a `chrome-extension://` origin
   with the token, throttles, and forwards over SSH. It stores only a hash of each value, never the value.
-- On the **server**, `renew_recv.py` replaces a login only when the server's own one has stopped working (or,
+- On the **server**, `src/renew_recv.py` replaces a login only when the server's own one has stopped working (or,
   for Okta, when the pushed session lasts clearly longer) and the pushed one works. Then it renews OnTrack
   and sends a Telegram notice. It logs to `data/renew.log` without login values.
 
@@ -220,7 +232,7 @@ Set up:
    It creates the SSH key `~/.ssh/monash_renew`, records the server's host key (compare the fingerprint it
    prints with the server's), installs the launchd agent and prints a line for the server.
 2. On the server, add that printed line to `~/.ssh/authorized_keys`. It looks like
-   `restrict,command="/home/ubuntu/monash-monitor/app/renew-recv.sh" ssh-ed25519 AAAA… monash-renew`,
+   `restrict,command="/home/ubuntu/monash-monitor/app/scripts/renew-recv.sh" ssh-ed25519 AAAA… monash-renew`,
    so the key can run the receiver and nothing else.
 3. In Chrome: `chrome://extensions` → Developer mode → **Load unpacked** →
    `~/Library/Application Support/MonashRenew/extension`.
@@ -243,12 +255,12 @@ is not `learning.monash.edu`, edit the host in `renew/extension/manifest.json` a
   by `TELEGRAM_ALLOWED_USERNAME`). Commands from anyone else are ignored silently.
 - Secrets are written with mode 0600 and never logged; Telegram errors never print the token URL.
 - The optional renewal chain only ever sends logins from your own Chrome to your own server: the extension
-  talks to `127.0.0.1` only, and the server key is limited to `renew-recv.sh`.
+  talks to `127.0.0.1` only, and the server key is limited to `scripts/renew-recv.sh`.
 
 ## Tests
 
 ```bash
-python3 -m unittest discover -p 'test_*.py'
+python3 -m unittest discover -s tests
 ```
 
 The tests use fake CLI output and need no network or accounts.

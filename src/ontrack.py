@@ -348,7 +348,7 @@ def check_ontrack(cfg: dict, state, tz, esc: Callable, get: Callable = api_get) 
             state.put("ontrack:relogin", exp.isoformat(), {"at": int(time.time())})
             lines.append(f"🔐 <b>OnTrack 登录将于 {exp.astimezone(tz):%m/%d %H:%M} 过期</b>\n"
                          "服务器上还没有 Okta 会话来自动续期。在 Telegram 发 /okta，"
-                         "或在服务器运行 <code>okta-login.sh</code>")
+                         "或在服务器运行 <code>scripts/okta-login.sh</code>")
     rows = snapshot(get)
     now = datetime.now(tz)
     baseline = not state.baselined("ontrack:tasks")

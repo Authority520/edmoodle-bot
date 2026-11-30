@@ -85,4 +85,4 @@ echo
 echo "Add this line to ~/.ssh/authorized_keys of $USER_NAME on the server (adjust the path if your"
 echo "MONASH_MONITOR_HOME is not ~/monash-monitor). The key can then run renew-recv.sh and nothing else:"
 echo
-echo "restrict,command=\"/home/$USER_NAME/monash-monitor/app/renew-recv.sh\" $(cat "$KEY.pub")"
+echo "restrict,command=\"/home/$USER_NAME/monash-monitor/app/scripts/renew-recv.sh\" $(cat "$KEY.pub")"

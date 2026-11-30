@@ -1,7 +1,7 @@
 # Secrets and local state — never commit these
 .env
 *.env
-!telegram.env.example
+!examples/telegram.env.example
 secrets/
 config.json
 data/

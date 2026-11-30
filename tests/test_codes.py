@@ -2,6 +2,7 @@
 
 The tables below are shaped like real OCR output; every code in them is made up.
 """
+import _src  # noqa: F401  (puts src/ on sys.path)
 import json, tempfile, time, unittest
 from datetime import datetime, timedelta
 from pathlib import Path

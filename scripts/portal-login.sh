@@ -10,13 +10,13 @@
 # 3. Run this script and paste it at the prompt (input is hidden).
 set -euo pipefail
 ROOT="${MONASH_MONITOR_HOME:-$HOME/monash-monitor}"
-. "$ROOT/app/env.sh"
+. "$ROOT/app/scripts/env.sh"
 umask 077
 mkdir -p "$ROOT/secrets"
 echo "粘贴从学生门户复制的 JSON（输入不显示），回车："
 IFS= read -rs RAW
 echo
-cd "$ROOT/app"
+cd "$ROOT/app/src"
 printf "%s" "$RAW" | python3 -c '
 import json, sys, portal
 try:

@@ -18,6 +18,6 @@ umask 077
 printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\n' "$TOKEN" "$CHAT_ID" > "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 set -a; . "$ENV_FILE"; set +a
-. "$ROOT/app/env.sh"
-python3 "$ROOT/app/monitor.py" --config "$ROOT/config/config.json" --database "$ROOT/data/state.sqlite3" --test-telegram
+. "$ROOT/app/scripts/env.sh"
+python3 "$ROOT/app/src/monitor.py" --config "$ROOT/config/config.json" --database "$ROOT/data/state.sqlite3" --test-telegram
 echo "已保存到 $ENV_FILE（chat id: $CHAT_ID）"

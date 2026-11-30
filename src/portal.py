@@ -241,7 +241,7 @@ def upcoming(state, tz: ZoneInfo) -> list[dict]:
 def summary(state, tz: ZoneInfo, esc) -> str:
     if credentials() is None:
         return ("🎓 还没连上学生门户，看不到考试表。\n"
-                "在服务器运行 <code>portal-login.sh</code> 连接（步骤见脚本开头的说明）")
+                "在服务器运行 <code>scripts/portal-login.sh</code> 连接（步骤见脚本开头的说明）")
     exams = upcoming(state, tz)
     if not exams:
         checked = state.flag("portal:checked")

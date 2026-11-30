@@ -5,7 +5,7 @@
 # (and `username`). The monitor exchanges it for short-lived access tokens itself.
 set -euo pipefail
 ROOT="${MONASH_MONITOR_HOME:-$HOME/monash-monitor}"
-source "$ROOT/app/env.sh"
+source "$ROOT/app/scripts/env.sh"
 mkdir -p "$ROOT/secrets"; chmod 700 "$ROOT/secrets"
 read -r -p "OnTrack username (cookie 'username', e.g. abcd0001): " user
 read -r -s -p "OnTrack refresh_token cookie value (input hidden): " refresh; echo
@@ -18,7 +18,7 @@ printf 'ONTRACK_USERNAME=%s\nONTRACK_REFRESH=%s\n' "$user" "$refresh" > "$ROOT/s
 chmod 600 "$ROOT/secrets/ontrack.env"
 rm -f "$ROOT/secrets/ontrack.access.json"
 if [ -n "${expires// /}" ]; then printf '%s\n' "$expires" > "$ROOT/secrets/ontrack.refresh_expiry"; else rm -f "$ROOT/secrets/ontrack.refresh_expiry"; fi
-cd "$ROOT/app"
+cd "$ROOT/app/src"
 if python3 -c 'import ontrack; a = ontrack.access_token(force=True); ontrack.api_get("projects"); import time; print("OK: OnTrack sign-in works (access token valid %d min)." % ((a["expiry"] - time.time()) // 60))'; then
   :
 else

@@ -1,4 +1,5 @@
 """Features adopted from Muster: classification, /remind, pass outlook, exams, weeks/files, submissions."""
+import _src  # noqa: F401  (puts src/ on sys.path)
 import json, tempfile, unittest
 from datetime import datetime, timedelta
 from pathlib import Path

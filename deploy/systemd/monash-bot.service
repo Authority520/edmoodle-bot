@@ -7,9 +7,9 @@ Wants=network-online.target
 Type=simple
 User=ubuntu
 Group=ubuntu
-WorkingDirectory=/home/ubuntu/monash-monitor/app
+WorkingDirectory=/home/ubuntu/monash-monitor/app/src
 Environment=HOME=/home/ubuntu
-ExecStart=/bin/bash -c '. /home/ubuntu/monash-monitor/app/env.sh; set -a; . /home/ubuntu/monash-monitor/secrets/telegram.env; set +a; exec python3 /home/ubuntu/monash-monitor/app/bot.py'
+ExecStart=/bin/bash -c '. /home/ubuntu/monash-monitor/app/scripts/env.sh; set -a; . /home/ubuntu/monash-monitor/secrets/telegram.env; set +a; exec python3 /home/ubuntu/monash-monitor/app/src/bot.py'
 Restart=always
 RestartSec=15
 Nice=10
