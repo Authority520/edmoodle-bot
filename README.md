@@ -1,5 +1,7 @@
 # edmoodle-bot
 
+**English** | [简体中文](README.zh-CN.md)
+
 A small, self-hosted Telegram bot for Monash students. It watches **Ed**, **Moodle**, **OnTrack** and the
 **student portal exam timetable**, pushes what's new to your private Telegram chat, and answers a few
 commands (`/due`, `/grades`, `/exams`, …).
