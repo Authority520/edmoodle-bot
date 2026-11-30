@@ -219,7 +219,7 @@ Chrome 扩展（renew/extension）──HTTP，只连 127.0.0.1──▶ Mac 后
 
 - **扩展**盯着 Okta（`monashuni.okta.com`）和 Moodle（`learning.monash.edu`）的登录 cookie，打开
   `home.student.monash` 时读取学生门户登录。它只把这些发给本机 `127.0.0.1:47321` 上的后台程序，带一个本地令牌；
-  每 30 分钟还会自动检查一次。点开扩展图标能看到上次结果，还有“立即检查”按钮。
+  每 30 分钟还会自动检查一次。点开扩展图标能看到上次结果，还有“立即检查”按钮。扩展界面跟随 Chrome 的语言：中文显示中文，其他显示英文。
 - **后台程序**（由 launchd 运行，纯标准库 Python）每个请求都要带本地令牌，并拒绝一切来自网页的请求
   （`Origin` 不是 `chrome-extension://` 的），会控制频率，再通过 SSH 转发。它只保存每个值的哈希，从不保存值本身。
 - **服务器**上的 `src/renew_recv.py` 只在服务器自己的登录已经失效（Okta 则是推送来的会话明显更长）、
@@ -239,7 +239,8 @@ Chrome 扩展（renew/extension）──HTTP，只连 127.0.0.1──▶ Mac 后
 3. 在 Chrome 里：打开 `chrome://extensions` → 开启“开发者模式” → **加载已解压的扩展程序** →
    选 `~/Library/Application Support/MonashRenew/extension`。
 
-在 Mac 上查看状态：`python3 ~/Library/Application\ Support/MonashRenew/renew_agent.py status`。
+在 Mac 上查看状态：`python3 ~/Library/Application\ Support/MonashRenew/renew_agent.py status`
+（可加 `--lang zh-CN` 或 `--lang en`，默认跟随 `$LANG`）。
 要关掉：删除服务器 `authorized_keys` 里那一行，在 Mac 上运行
 `launchctl bootout gui/$(id -u)/io.github.edmoodle-bot.renew`，再移除扩展。
 

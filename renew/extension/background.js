@@ -1,4 +1,4 @@
-// Monash 登录续期 — background service worker.
+// Monash login renewal — background service worker.
 // Watches the Okta and Moodle login cookies in this Chrome, and the student-portal login handed
 // over by portal.js, and passes them to the renew agent on this Mac (127.0.0.1 only). The agent
 // forwards them to the bot's server, which uses one only when its own login has stopped working.
@@ -54,7 +54,7 @@ async function updateBadge(last) {
 async function push(kind, reason) {
   const value = await collect(kind);
   if (!value) {
-    if (reason === "manual") await record(kind, { ok: false, action: "none", msg: "这台 Chrome 里没有这项登录" });
+    if (reason === "manual") await record(kind, { ok: false, action: "none", msg: chrome.i18n.getMessage("msgNoLogin") });
     return;
   }
   let out;
@@ -67,7 +67,7 @@ async function push(kind, reason) {
     });
     out = await resp.json();
   } catch (e) {
-    out = { ok: false, action: "offline", msg: "本机续期程序没有响应" };
+    out = { ok: false, action: "offline", msg: chrome.i18n.getMessage("msgOffline") };
   }
   await record(kind, out);
   return out;

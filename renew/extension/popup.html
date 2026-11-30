@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh">
+<html>
 <head>
 <meta charset="utf-8">
 <style>
@@ -18,10 +18,10 @@
 </style>
 </head>
 <body>
-<h1>Monash 登录续期</h1>
+<h1 id="title"></h1>
 <div id="rows"></div>
-<button id="check">立即检查</button>
-<div class="note">服务器自己的登录还有效时，什么都不会改（显示「服务器仍有效」）。失效时会换成这台 Chrome 里的登录，并在 Telegram 通知你。</div>
+<button id="check"></button>
+<div class="note" id="note"></div>
 <script src="popup.js"></script>
 </body>
 </html>

@@ -7,6 +7,7 @@ installs the login only when the server's own one has stopped working.
 
   renew_agent.py serve          run the listener (launchd keeps it running)
   renew_agent.py status         print what happened last for each kind
+                                (Chinese or English: --lang zh-CN|en, else "language" in config.json, else $LANG)
 
 Config and state live in ~/Library/Application Support/MonashRenew/. Login values are never
 written to disk or to the log; only a short hash is kept to notice when a value changed.
@@ -180,18 +181,35 @@ def serve() -> int:
     return 0
 
 
-def status() -> int:
+def language(argv: list[str]) -> str:
+    """--lang zh-CN|en, else "language" in config.json, else $LANG / $LC_ALL (zh… → Chinese, otherwise English)."""
+    if "--lang" in argv and argv.index("--lang") + 1 < len(argv):
+        code = argv[argv.index("--lang") + 1]
+    else:
+        code = (load(CONFIG, {}) or {}).get("language") or os.environ.get("LC_ALL") or os.environ.get("LANG") or ""
+    return "zh-CN" if str(code).lower().startswith("zh") else "en"
+
+
+STATUS_TEXT = {
+    "zh-CN": {"okta": "Okta（OnTrack）", "moodle": "Moodle", "portal": "学生门户", "never": "还没推送过",
+              "colon": "：", "renewed": "（上次自动续期 {}）"},
+    "en": {"okta": "Okta (OnTrack)", "moodle": "Moodle", "portal": "Student portal", "never": "never pushed",
+           "colon": ": ", "renewed": " (last renewed {})"},
+}
+
+
+def status(argv: list[str] | None = None) -> int:
     state = load(STATE, {})
-    names = {"okta": "Okta（OnTrack）", "moodle": "Moodle", "portal": "学生门户"}
+    text = STATUS_TEXT[language(argv or [])]
     for k in KINDS:
         s = state.get(k)
         if not s:
-            print(f"{names[k]}：还没推送过")
+            print(f"{text[k]}{text['colon']}{text['never']}")
             continue
         when = datetime.fromtimestamp(s.get("at") or s.get("sent")).strftime("%m-%d %H:%M")
-        line = f"{names[k]}：{when} {s.get('action')}"
+        line = f"{text[k]}{text['colon']}{when} {s.get('action')}"
         if s.get("installed_at"):
-            line += f"（上次自动续期 {datetime.fromtimestamp(s['installed_at']):%m-%d %H:%M}）"
+            line += text["renewed"].format(f"{datetime.fromtimestamp(s['installed_at']):%m-%d %H:%M}")
         if s.get("msg") and s.get("action") not in ("kept",):
             line += f" — {s['msg']}"
         print(line)
@@ -199,4 +217,4 @@ def status() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(serve() if sys.argv[1:2] == ["serve"] else status())
+    sys.exit(serve() if sys.argv[1:2] == ["serve"] else status(sys.argv[1:]))

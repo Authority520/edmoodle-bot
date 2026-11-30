@@ -1,4 +1,4 @@
-// Monash 登录续期 — runs only on home.student.monash.
+// Monash login renewal — runs only on home.student.monash.
 // Finds the portal's own Firebase login (what portal-login.sh used to ask you to copy) and hands
 // only {apiKey, refreshToken, uid} to the extension's background worker. Reads, never writes.
 

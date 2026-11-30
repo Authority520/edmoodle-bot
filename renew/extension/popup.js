@@ -1,16 +1,23 @@
-const NAMES = { okta: "Okta（OnTrack）", moodle: "Moodle", portal: "学生门户" };
+// Texts come from _locales/<lang>/messages.json (Chrome picks the browser's language; English otherwise).
+const T = (key, ...args) => chrome.i18n.getMessage(key, args.map(String));
+const NAMES = { okta: T("nameOkta"), moodle: T("nameMoodle"), portal: T("namePortal") };
 const LABELS = {
-  kept: ["服务器仍有效", "ok"],
-  installed: ["已自动续期", "ok"],
-  rejected: ["这台 Chrome 的登录也失效了", "bad"],
-  error: ["出错", "bad"],
-  offline: ["本机续期程序没运行", "bad"],
-  none: ["这台 Chrome 里没有这项登录", ""],
+  kept: [T("stKept"), "ok"],
+  installed: [T("stInstalled"), "ok"],
+  rejected: [T("stRejected"), "bad"],
+  error: [T("stError"), "bad"],
+  offline: [T("stOffline"), "bad"],
+  none: [T("stNone"), ""],
 };
+
+document.documentElement.lang = chrome.i18n.getUILanguage();
+document.getElementById("title").textContent = T("popupTitle");
+document.getElementById("check").textContent = T("checkNow");
+document.getElementById("note").textContent = T("note");
 
 function ago(ms) {
   const m = Math.round((Date.now() - ms) / 60000);
-  return m < 1 ? "刚刚" : m < 90 ? `${m} 分钟前` : `${Math.round(m / 60)} 小时前`;
+  return m < 1 ? T("agoJustNow") : m < 90 ? T("agoMinutes", m) : T("agoHours", Math.round(m / 60));
 }
 
 async function render() {
@@ -27,7 +34,7 @@ async function render() {
     const st = document.createElement("span");
     st.className = "st";
     if (!s) {
-      st.textContent = kind === "portal" ? "打开学生门户后才会检查" : "还没检查过";
+      st.textContent = kind === "portal" ? T("notCheckedPortal") : T("notChecked");
     } else {
       const [label, cls] = LABELS[s.action] || [s.action, ""];
       st.textContent = `${label} · ${ago(s.checkedAt || s.at)}`;
@@ -41,10 +48,10 @@ async function render() {
 
 document.getElementById("check").addEventListener("click", async (e) => {
   e.target.disabled = true;
-  e.target.textContent = "检查中…（最多一两分钟）";
+  e.target.textContent = T("checking");
   await chrome.runtime.sendMessage({ type: "checkNow" });
   e.target.disabled = false;
-  e.target.textContent = "立即检查";
+  e.target.textContent = T("checkNow");
   render();
 });
 

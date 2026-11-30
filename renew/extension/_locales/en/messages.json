@@ -1,0 +1,80 @@
+{
+  "extName": {
+    "message": "Monash login renewal"
+  },
+  "extDescription": {
+    "message": "Hands the Okta, Moodle and student-portal logins in this Chrome to the renewal agent on this computer, so your edmoodle-bot server can renew itself. Sends only to 127.0.0.1."
+  },
+  "popupTitle": {
+    "message": "Monash login renewal"
+  },
+  "checkNow": {
+    "message": "Check now"
+  },
+  "checking": {
+    "message": "Checking… (up to a minute or two)"
+  },
+  "note": {
+    "message": "While the server's own login still works, nothing changes (\"server still valid\"). When it has expired, the server switches to the login in this Chrome and tells you on Telegram."
+  },
+  "nameOkta": {
+    "message": "Okta (OnTrack)"
+  },
+  "nameMoodle": {
+    "message": "Moodle"
+  },
+  "namePortal": {
+    "message": "Student portal"
+  },
+  "stKept": {
+    "message": "Server still valid"
+  },
+  "stInstalled": {
+    "message": "Renewed"
+  },
+  "stRejected": {
+    "message": "This Chrome's login has expired too"
+  },
+  "stError": {
+    "message": "Error"
+  },
+  "stOffline": {
+    "message": "Renewal agent not running"
+  },
+  "stNone": {
+    "message": "No such login in this Chrome"
+  },
+  "notCheckedPortal": {
+    "message": "Checked after you open the student portal"
+  },
+  "notChecked": {
+    "message": "Not checked yet"
+  },
+  "agoJustNow": {
+    "message": "just now"
+  },
+  "agoMinutes": {
+    "message": "$COUNT$ min ago",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "5"
+      }
+    }
+  },
+  "agoHours": {
+    "message": "$COUNT$ h ago",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "2"
+      }
+    }
+  },
+  "msgNoLogin": {
+    "message": "No such login in this Chrome"
+  },
+  "msgOffline": {
+    "message": "The renewal agent on this computer did not answer"
+  }
+}

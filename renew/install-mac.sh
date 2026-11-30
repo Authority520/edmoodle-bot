@@ -23,6 +23,7 @@ mkdir -p "$EXT" "$HOME/Library/LaunchAgents"
 chmod 700 "$APP"
 cp "$SRC/renew_agent.py" "$APP/renew_agent.py"
 cp "$SRC"/extension/manifest.json "$SRC"/extension/*.js "$SRC"/extension/*.html "$EXT/"
+rm -rf "$EXT/_locales" && cp -R "$SRC/extension/_locales" "$EXT/_locales"  # the extension's texts (en, zh_CN)
 
 if [ ! -f "$KEY" ]; then
   mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"

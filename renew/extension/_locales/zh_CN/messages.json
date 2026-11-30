@@ -1,0 +1,80 @@
+{
+  "extName": {
+    "message": "Monash 登录续期"
+  },
+  "extDescription": {
+    "message": "把这台 Chrome 里的 Okta、Moodle、学生门户登录交给本机的续期程序，让 edmoodle-bot 服务器自动续期。只发往本机 127.0.0.1。"
+  },
+  "popupTitle": {
+    "message": "Monash 登录续期"
+  },
+  "checkNow": {
+    "message": "立即检查"
+  },
+  "checking": {
+    "message": "检查中…（最多一两分钟）"
+  },
+  "note": {
+    "message": "服务器自己的登录还有效时，什么都不会改（显示「服务器仍有效」）。失效时会换成这台 Chrome 里的登录，并在 Telegram 通知你。"
+  },
+  "nameOkta": {
+    "message": "Okta（OnTrack）"
+  },
+  "nameMoodle": {
+    "message": "Moodle"
+  },
+  "namePortal": {
+    "message": "学生门户"
+  },
+  "stKept": {
+    "message": "服务器仍有效"
+  },
+  "stInstalled": {
+    "message": "已自动续期"
+  },
+  "stRejected": {
+    "message": "这台 Chrome 的登录也失效了"
+  },
+  "stError": {
+    "message": "出错"
+  },
+  "stOffline": {
+    "message": "本机续期程序没运行"
+  },
+  "stNone": {
+    "message": "这台 Chrome 里没有这项登录"
+  },
+  "notCheckedPortal": {
+    "message": "打开学生门户后才会检查"
+  },
+  "notChecked": {
+    "message": "还没检查过"
+  },
+  "agoJustNow": {
+    "message": "刚刚"
+  },
+  "agoMinutes": {
+    "message": "$COUNT$ 分钟前",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "5"
+      }
+    }
+  },
+  "agoHours": {
+    "message": "$COUNT$ 小时前",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "2"
+      }
+    }
+  },
+  "msgNoLogin": {
+    "message": "这台 Chrome 里没有这项登录"
+  },
+  "msgOffline": {
+    "message": "本机续期程序没有响应"
+  }
+}

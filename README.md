@@ -233,7 +233,7 @@ Chrome extension (renew/extension) ──HTTP, 127.0.0.1 only──▶ Mac agent
 - The **extension** watches the Okta (`monashuni.okta.com`) and Moodle (`learning.monash.edu`) login cookies,
   and reads the student-portal login when you open `home.student.monash`. It sends them only to the agent on
   `127.0.0.1:47321`, with a local token; a heartbeat runs every 30 minutes. The popup shows the last result
-  and has a "check now" button.
+  and has a "check now" button. It follows Chrome's language: Simplified Chinese, otherwise English.
 - The **agent** (launchd, standard-library Python) needs the local token on every request and refuses any
   request sent from a web page (any `Origin` other than `chrome-extension://`); it throttles and forwards over SSH. It stores only a hash of each value, never the value.
 - On the **server**, `src/renew_recv.py` replaces a login only when the server's own one has stopped working (or,
@@ -254,7 +254,8 @@ Set up:
 3. In Chrome: `chrome://extensions` → Developer mode → **Load unpacked** →
    `~/Library/Application Support/MonashRenew/extension`.
 
-Status on the Mac: `python3 ~/Library/Application\ Support/MonashRenew/renew_agent.py status`.
+Status on the Mac: `python3 ~/Library/Application\ Support/MonashRenew/renew_agent.py status`
+(add `--lang en` or `--lang zh-CN`; by default it follows `$LANG`).
 To turn it off: delete that line from the server's `authorized_keys`, and on the Mac run
 `launchctl bootout gui/$(id -u)/io.github.edmoodle-bot.renew` and remove the extension.
 
