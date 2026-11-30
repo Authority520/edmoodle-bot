@@ -27,23 +27,28 @@ import monitor  # noqa: E402
 import digest  # noqa: E402
 import health  # noqa: E402
 import paths  # noqa: E402
+from i18n import t as tr  # noqa: E402
 
 CONFIG = paths.CONFIG
 DATABASE = paths.DATABASE
 
-COMMANDS = [
-    ("today", "今天和 48 小时内的截止"),
-    ("week", "未来 7 天概览"),
-    ("due", "接下来的截止日期"),
-    ("code", "近期的签到码（只提醒，不自动提交）"),
-    ("grades", "成绩、WAM 估算和离及格还差多少"),
-    ("exams", "考试时间、地点和倒计时"),
-    ("ontrack", "OnTrack 任务进度"),
-    ("remind", "设置截止前几天提醒，如 /remind 3 1"),
-    ("okta", "更新 Okta 登录（用于 OnTrack 自动续期）"),
-    ("status", "登录和服务器状态"),
-    ("help", "指令列表"),
+COMMAND_TEXT = [  # (command, Chinese, English)
+    ("today", "今天和 48 小时内的截止", "Today and deadlines in the next 48 h"),
+    ("week", "未来 7 天概览", "The next 7 days"),
+    ("due", "接下来的截止日期", "Upcoming deadlines"),
+    ("code", "近期的签到码（只提醒，不自动提交）", "Recent attendance codes (reminder only, never submitted)"),
+    ("grades", "成绩、WAM 估算和离及格还差多少", "Grades, WAM estimate and what you need to pass"),
+    ("exams", "考试时间、地点和倒计时", "Exam times, places and countdown"),
+    ("ontrack", "OnTrack 任务进度", "OnTrack task progress"),
+    ("remind", "设置截止前几天提醒，如 /remind 3 1", "Set deadline reminders, e.g. /remind 3 1"),
+    ("okta", "更新 Okta 登录（用于 OnTrack 自动续期）", "Update the Okta login (renews OnTrack)"),
+    ("status", "登录和服务器状态", "Login and server status"),
+    ("help", "指令列表", "List commands"),
 ]
+
+
+def commands() -> list[tuple[str, str]]:
+    return [(c, tr(zh, en)) for c, zh, en in COMMAND_TEXT]
 
 
 def api(method: str, params: dict | None = None, timeout: int = 70) -> dict:
@@ -55,8 +60,7 @@ def api(method: str, params: dict | None = None, timeout: int = 70) -> dict:
 
 
 def load():
-    cfg = monitor.deep_merge(monitor.DEFAULT_CONFIG,
-                             json.loads(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {})
+    cfg = monitor.load_config(CONFIG)  # also sets the message language
     tz = ZoneInfo(cfg["timezone"])
     return cfg, tz, monitor.State(DATABASE)
 
@@ -67,15 +71,16 @@ def cmd_today(cfg, tz, state):
 
 def cmd_week(cfg, tz, state):
     text = digest.briefing("weekly", state, tz, monitor.esc, None, None, cfg["moodle"].get("grade_weights") or {}, cfg["codes"])
-    return text.replace("下周概览", "未来 7 天", 1)
+    return text.replace("下周概览", "未来 7 天", 1).replace("Next week", "The next 7 days", 1)
 
 
 def cmd_due(cfg, tz, state):
     now = datetime.now(tz)
     open_flag = state.flag("moodle:due_open")
     items = [d for d in digest.deadlines(state, tz) if now - timedelta(days=1) <= d["when"] <= now + timedelta(days=14)]
-    text = digest.task_block(items, now, monitor.esc, "⏰ <b>未来两周的截止</b>", "近期没有截止 ✨", limit=15)
-    note = "" if open_flag else "\n<i>（完成状态要等下一次检查后才准确）</i>"
+    text = digest.task_block(items, now, monitor.esc, tr("⏰ <b>未来两周的截止</b>", "⏰ <b>Due in the next two weeks</b>"),
+                             tr("近期没有截止 ✨", "Nothing due soon ✨"), limit=15)
+    note = "" if open_flag else tr("\n<i>（完成状态要等下一次检查后才准确）</i>", "\n<i>(done / not done is accurate after the next check)</i>")
     return text + note
 
 
@@ -85,7 +90,7 @@ def cmd_code(cfg, tz, state):
 
 
 def cmd_grades(cfg, tz, state):
-    return digest.grade_block(state, cfg["moodle"].get("grade_weights") or {}, monitor.esc) or "🎓 还没有出分的项目"
+    return digest.grade_block(state, cfg["moodle"].get("grade_weights") or {}, monitor.esc) or tr("🎓 还没有出分的项目", "🎓 Nothing graded yet")
 
 
 def cmd_ontrack(cfg, tz, state):
@@ -102,12 +107,13 @@ def cmd_status(cfg, tz, state):
     login = health.login_line(health.login_status(monitor.run_json), monitor.esc)
     server = "\n".join(f"{'✅' if ok else '⚠️'} {monitor.esc(text)}" for _, text, ok in health.server_status(cfg["health"]))
     last = state.db.execute("SELECT MAX(at) FROM flags").fetchone()[0]
-    return f"{login}\n\n🖥 <b>服务器</b>\n{server}" + (
-        f"\n\n<i>最近一次检查：{datetime.fromtimestamp(last, tz):%m/%d %H:%M}</i>" if last else "")
+    return f"{login}\n\n" + tr("🖥 <b>服务器</b>\n", "🖥 <b>Server</b>\n") + server + (
+        tr("\n\n<i>最近一次检查：", "\n\n<i>Last check: ") + f"{datetime.fromtimestamp(last, tz):%m/%d %H:%M}</i>" if last else "")
 
 
 def fmt_hours(hours: list[int]) -> str:
-    return "、".join(f"{h // 24} 天" if h % 24 == 0 else f"{h} 小时" for h in hours)
+    return tr("、", ", ").join((tr(f"{h // 24} 天", f"{h // 24} day{'s' if h != 24 else ''}") if h % 24 == 0
+                                else tr(f"{h} 小时", f"{h} h")) for h in hours)
 
 
 def cmd_remind(cfg, tz, state, args=()):
@@ -115,7 +121,8 @@ def cmd_remind(cfg, tz, state, args=()):
     if args and args[0].lower() in ("reset", "默认", "重置"):
         state.clear_flag(monitor.REMIND_FLAG)
         state.commit()
-        return f"⏰ 已恢复默认：截止前 {fmt_hours(monitor.reminder_hours(state, cfg))} 提醒"
+        hours = fmt_hours(monitor.reminder_hours(state, cfg))
+        return tr(f"⏰ 已恢复默认：截止前 {hours} 提醒", f"⏰ Back to the default: reminders {hours} before a deadline")
     if args:
         try:
             hours = monitor.parse_remind(args)
@@ -123,20 +130,34 @@ def cmd_remind(cfg, tz, state, args=()):
             return f"⚠️ {monitor.esc(exc)}"
         state.set_flag(monitor.REMIND_FLAG, json.dumps(hours))
         state.commit()
-        return (f"⏰ 好的，以后在截止前 <b>{fmt_hours(hours)}</b> 提醒（Moodle 作业和 OnTrack 任务）。\n"
-                "<i>已提交的作业不会再提醒；恢复默认发 /remind reset</i>")
-    return (f"⏰ 现在会在截止前 <b>{fmt_hours(monitor.reminder_hours(state, cfg))}</b> 提醒。\n"
-            "改成别的：<code>/remind 7 3 1</code>（天）或 <code>/remind 2 12h</code>（12h = 12 小时），最多 5 个；"
-            "恢复默认：<code>/remind reset</code>")
+        return tr(f"⏰ 好的，以后在截止前 <b>{fmt_hours(hours)}</b> 提醒（Moodle 作业和 OnTrack 任务）。\n"
+                  "<i>已提交的作业不会再提醒；恢复默认发 /remind reset</i>",
+                  f"⏰ OK: reminders <b>{fmt_hours(hours)}</b> before each deadline (Moodle tasks and OnTrack).\n"
+                  "<i>Submitted work is never reminded; send /remind reset for the default</i>")
+    now = fmt_hours(monitor.reminder_hours(state, cfg))
+    return tr(f"⏰ 现在会在截止前 <b>{now}</b> 提醒。\n"
+              "改成别的：<code>/remind 7 3 1</code>（天）或 <code>/remind 2 12h</code>（12h = 12 小时），最多 5 个；"
+              "恢复默认：<code>/remind reset</code>",
+              f"⏰ Reminders now come <b>{now}</b> before a deadline.\n"
+              "Change: <code>/remind 7 3 1</code> (days) or <code>/remind 2 12h</code> (12h = 12 hours), up to 5; "
+              "default: <code>/remind reset</code>")
 
 
-OKTA_HOWTO = ("🔐 <b>更新 Okta 登录</b>（服务器用它自动续 OnTrack 登录）\n"
+def okta_howto() -> str:
+    return tr("🔐 <b>更新 Okta 登录</b>（服务器用它自动续 OnTrack 登录）\n"
               "1. 电脑 Chrome 打开 <code>monashuni.okta.com</code> 并登录\n"
               "2. 按 Cmd+Option+I → Network → 刷新页面 → 点第一条请求\n"
               "3. 在 Request Headers 里复制整个 <code>cookie</code> 的值\n"
               "4. 发给我：<code>/okta 粘贴的内容</code>\n"
               "<i>我收到后会立刻删掉那条消息。登录后别点退出，否则服务器这份也会失效。"
-              "Okta 会话到期本身不影响已续好的 OnTrack 登录。</i>")
+              "Okta 会话到期本身不影响已续好的 OnTrack 登录。</i>",
+              "🔐 <b>Update the Okta login</b> (the server uses it to renew OnTrack)\n"
+              "1. Sign in at <code>monashuni.okta.com</code> in Chrome on your computer\n"
+              "2. Cmd+Option+I (Ctrl+Shift+I) → Network → reload → click the first request\n"
+              "3. Under Request Headers, copy the whole <code>cookie</code> value\n"
+              "4. Send it here: <code>/okta pasted-value</code>\n"
+              "<i>I delete that message straight away. Don't sign out afterwards, or the server's copy dies too. "
+              "The Okta session expiring later doesn't affect an OnTrack login that was already renewed.</i>")
 
 
 def okta_cookie_from(text: str) -> str:
@@ -152,40 +173,45 @@ def okta_cookie_from(text: str) -> str:
 def cmd_okta(cfg, tz, cookie: str) -> str:
     import ontrack
     if cookie.count("=") < 2 or len(cookie) < 40:
-        return OKTA_HOWTO
+        return okta_howto()
     info = ontrack.okta_session(cookie)
     if not info:
-        return ("⚠️ 这份 Okta 登录无效或已经退出，服务器上原来的没有改动。\n"
-                "请确认是在<b>已登录</b>的 monashuni.okta.com 页面复制的整段 cookie。")
+        return tr("⚠️ 这份 Okta 登录无效或已经退出，服务器上原来的没有改动。\n"
+                  "请确认是在<b>已登录</b>的 monashuni.okta.com 页面复制的整段 cookie。",
+                  "⚠️ That Okta login is invalid or signed out; nothing on the server was changed.\n"
+                  "Copy the whole cookie from a <b>signed-in</b> monashuni.okta.com page.")
     target = ontrack.OKTA_COOKIE
     if target.exists():
         shutil.copy2(target, target.with_name("okta.cookie.prev"))
     ontrack._write_secret(target, cookie + "\n")
     try:
         until = datetime.fromisoformat(str(info.get("expiresAt")).replace("Z", "+00:00")).astimezone(tz)
-        lines = [f"✅ Okta 登录已更新（这份 Okta 会话到 {until:%m/%d %H:%M} 过期）"]
+        lines = [tr(f"✅ Okta 登录已更新（这份 Okta 会话到 {until:%m/%d %H:%M} 过期）",
+                    f"✅ Okta login updated (this session expires {until:%m/%d %H:%M})")]
     except ValueError:
-        lines = ["✅ Okta 登录已更新"]
+        lines = [tr("✅ Okta 登录已更新", "✅ Okta login updated")]
     try:
         ontrack.renew_from_okta()
         ontrack.access_token(force=True)
         ontrack.api_get("projects")
         exp = ontrack.refresh_expiry()
-        lines.append("✓ OnTrack 已续期" + (f"，标注有效到 {exp.astimezone(tz):%m/%d}" if exp else ""))
+        lines.append(tr("✓ OnTrack 已续期", "✓ OnTrack renewed")
+                     + (tr(f"，标注有效到 {exp.astimezone(tz):%m/%d}", f", valid until {exp.astimezone(tz):%m/%d}") if exp else ""))
     except Exception as exc:
-        lines.append(f"⚠️ OnTrack 续期失败：{monitor.esc(str(exc)[:120])}")
+        lines.append(tr("⚠️ OnTrack 续期失败：", "⚠️ OnTrack renewal failed: ") + monitor.esc(str(exc)[:120]))
     return "\n".join(lines)
 
 
-HELP_GROUPS = [("📅 日程", ["today", "week", "due", "code"]),
-               ("🎓 学业", ["grades", "exams", "ontrack", "remind"]), ("⚙️ 系统", ["status", "okta", "help"])]
+HELP_GROUPS = [(("📅 日程", "📅 Schedule"), ["today", "week", "due", "code"]),
+               (("🎓 学业", "🎓 Study"), ["grades", "exams", "ontrack", "remind"]),
+               (("⚙️ 系统", "⚙️ System"), ["status", "okta", "help"])]
 
 
 def cmd_help(cfg, tz, state):
-    desc = dict(COMMANDS)
-    out = ["🤖 <b>指令</b>"]
+    desc = dict(commands())
+    out = [tr("🤖 <b>指令</b>", "🤖 <b>Commands</b>")]
     for title, names in HELP_GROUPS:
-        out.append(f"\n<b>{title}</b>")
+        out.append(f"\n<b>{tr(*title)}</b>")
         out += [f"/{n} — {desc[n]}" for n in names if n in desc]
     return "\n".join(out)
 
@@ -223,7 +249,7 @@ def split_message(text: str, limit: int = 3900) -> list[str]:
         else:
             cur = f"{cur}\n{line}" if cur else line
     parts.append(cur)
-    return [p for p in parts if p.strip()] or ["（没有内容）"]
+    return [p for p in parts if p.strip()] or [tr("（没有内容）", "(empty)")]
 
 
 def is_owner(msg: dict) -> bool:
@@ -238,7 +264,8 @@ def is_owner(msg: dict) -> bool:
 
 def main() -> int:
     monitor.verify_recipient()  # refuse to run against anyone but the owner chat
-    api("setMyCommands", {"commands": json.dumps([{"command": c, "description": d} for c, d in COMMANDS])})
+    monitor.load_config(CONFIG)  # message language for the command menu
+    api("setMyCommands", {"commands": json.dumps([{"command": c, "description": d} for c, d in commands()])})
     # drop anything that queued up while the bot was offline
     pending = api("getUpdates", {"offset": -1, "timeout": 0}).get("result") or []
     offset = pending[-1]["update_id"] + 1 if pending else None
@@ -275,9 +302,9 @@ def main() -> int:
                     reply = cmd_okta(cfg, tz, cookie)
                 except Exception as exc:
                     print(f"okta error: {type(exc).__name__}", file=sys.stderr, flush=True)
-                    reply = f"⚠️ 更新 Okta 登录时出错：<code>{monitor.esc(type(exc).__name__)}</code>"
+                    reply = tr("⚠️ 更新 Okta 登录时出错：", "⚠️ Updating the Okta login failed: ") + f"<code>{monitor.esc(type(exc).__name__)}</code>"
                 if cookie and not deleted:
-                    reply += "\n⚠️ 没能自动删除你发的那条消息，请手动删掉"
+                    reply += tr("\n⚠️ 没能自动删除你发的那条消息，请手动删掉", "\n⚠️ Couldn't delete your message: please delete it yourself")
                 try:
                     monitor.telegram_send(reply)
                 except Exception as exc:
@@ -286,7 +313,7 @@ def main() -> int:
             handler = HANDLERS.get(name)
             if not handler:
                 try:
-                    monitor.telegram_send("不认识这个指令，发 /help 看看可用的指令。")
+                    monitor.telegram_send(tr("不认识这个指令，发 /help 看看可用的指令。", "Unknown command. Send /help for the list."))
                 except Exception as exc:
                     print(f"reply error: {type(exc).__name__}", file=sys.stderr, flush=True)
                 continue
@@ -296,7 +323,7 @@ def main() -> int:
                 state.db.close()
             except Exception as exc:
                 traceback.print_exc()
-                reply = f"⚠️ 执行 /{name} 时出错：<code>{monitor.esc(str(exc)[:200])}</code>"
+                reply = tr(f"⚠️ 执行 /{name} 时出错：", f"⚠️ /{name} failed: ") + f"<code>{monitor.esc(str(exc)[:200])}</code>"
             try:
                 for part in split_message(reply):
                     monitor.telegram_send(part)

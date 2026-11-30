@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Callable
 
 import paths
+from i18n import is_en, t as tr
 
 BASE = "https://ontrack.infotech.monash.edu"
 CRED_FILE = paths.SECRETS / "ontrack.env"
@@ -49,6 +50,14 @@ STATUS = {
     "attention_required": "需要处理", "complete": "已完成", "fail": "未通过",
     "time_exceeded": "已超时", "feedback_exceeded": "反馈次数用尽",
     "assess_in_portfolio": "在作品集中评估",
+}
+STATUS_EN = {
+    "not_started": "Not started", "working_on_it": "Working on it", "need_help": "Need help",
+    "ready_for_feedback": "Ready for feedback", "redo": "Redo", "fix_and_resubmit": "Fix and resubmit",
+    "discuss": "Discuss", "rediscuss": "Re-discuss", "demonstrate": "Demonstrate",
+    "attention_required": "Attention required", "complete": "Complete", "fail": "Fail",
+    "time_exceeded": "Time exceeded", "feedback_exceeded": "Feedback exceeded",
+    "assess_in_portfolio": "Assess in portfolio",
 }
 GRADES = {0: "P", 1: "C", 2: "D", 3: "HD"}
 # statuses that need the student to act
@@ -332,7 +341,7 @@ def snapshot(get: Callable = api_get) -> list[dict]:
 
 
 def label(status: str) -> str:
-    return STATUS.get(status, status.replace("_", " "))
+    return (STATUS_EN if is_en() else STATUS).get(status, status.replace("_", " "))
 
 
 def check_ontrack(cfg: dict, state, tz, esc: Callable, get: Callable = api_get) -> list[str]:
@@ -346,9 +355,13 @@ def check_ontrack(cfg: dict, state, tz, esc: Callable, get: Callable = api_get) 
         left = exp - datetime.now(exp.tzinfo)
         if left <= timedelta(hours=cfg.get("relogin_warn_hours", 24)) and state.get("ontrack:relogin", exp.isoformat()) is None:
             state.put("ontrack:relogin", exp.isoformat(), {"at": int(time.time())})
-            lines.append(f"🔐 <b>OnTrack 登录将于 {exp.astimezone(tz):%m/%d %H:%M} 过期</b>\n"
-                         "服务器上还没有 Okta 会话来自动续期。在 Telegram 发 /okta，"
-                         "或在服务器运行 <code>scripts/okta-login.sh</code>")
+            when = f"{exp.astimezone(tz):%m/%d %H:%M}"
+            lines.append(tr(f"🔐 <b>OnTrack 登录将于 {when} 过期</b>\n"
+                            "服务器上还没有 Okta 会话来自动续期。在 Telegram 发 /okta，"
+                            "或在服务器运行 <code>scripts/okta-login.sh</code>",
+                            f"🔐 <b>The OnTrack login expires {when}</b>\n"
+                            "There's no Okta session on the server to renew it. Send /okta here, "
+                            "or run <code>scripts/okta-login.sh</code> on the server"))
     rows = snapshot(get)
     now = datetime.now(tz)
     baseline = not state.baselined("ontrack:tasks")
@@ -360,9 +373,12 @@ def check_ontrack(cfg: dict, state, tz, esc: Callable, get: Callable = api_get) 
         if old and not baseline:
             if old.get("status") != r["status"]:
                 icon = "🎉" if r["status"] in GOOD else "⚠️" if r["status"] in BAD else "📝"
-                lines.append(f"{icon} {tag}\n状态：{esc(label(old.get('status')))} → <b>{esc(label(r['status']))}</b>")
+                lines.append(f"{icon} {tag}\n" + tr("状态：", "Status: ")
+                             + f"{esc(label(old.get('status')))} → <b>{esc(label(r['status']))}</b>")
             if r["new_comments"] > (old.get("new_comments") or 0):
-                lines.append(f"💬 {tag}\n导师有 <b>{r['new_comments']}</b> 条新评论（去 OnTrack 查看）")
+                n = r["new_comments"]
+                lines.append(f"💬 {tag}\n" + tr(f"导师有 <b>{n}</b> 条新评论（去 OnTrack 查看）",
+                                                f"<b>{n}</b> new tutor comment{'s' if n != 1 else ''} (open OnTrack to read)"))
         # target-date reminders for work still to do
         target = _date(r["target"])
         if target and r["relevant"] and r["status"] in TODO and not baseline:
@@ -374,10 +390,11 @@ def check_ontrack(cfg: dict, state, tz, esc: Callable, get: Callable = api_get) 
                     if state.get("ontrack:reminders", rkey) is None:
                         state.put("ontrack:reminders", rkey, {"at": int(time.time())})
                         due = _date(r["due"])
-                        lines.append(f"⏰ {tag}（{GRADES.get(r['grade'], '')}）\n目标日 <b>{target:%m/%d}</b>"
-                                     f"（剩 {int(left.total_seconds() // 3600)} 小时）"
-                                     + (f"，最终截止 {due:%m/%d}" if due else "")
-                                     + f"，当前：{esc(label(r['status']))}")
+                        hrs, grade, status = int(left.total_seconds() // 3600), GRADES.get(r["grade"], ""), esc(label(r["status"]))
+                        lines.append(tr(f"⏰ {tag}（{grade}）\n目标日 <b>{target:%m/%d}</b>（剩 {hrs} 小时）"
+                                        + (f"，最终截止 {due:%m/%d}" if due else "") + f"，当前：{status}",
+                                        f"⏰ {tag} ({grade})\nTarget date <b>{target:%m/%d}</b> ({hrs} h left)"
+                                        + (f", final due {due:%m/%d}" if due else "") + f", now: {status}"))
                     break
         state.put("ontrack:tasks", key, r)
     state.mark_baselined("ontrack:tasks")
@@ -392,39 +409,44 @@ def summary(state, esc: Callable, today: date) -> str:
     """OnTrack tasks grouped: ⏳ 未完成 / 📤 已提交待反馈 / ✅ 已完成."""
     rows = [r for r in stored_rows(state) if r.get("relevant")]
     if not rows:
-        return "📝 还没有 OnTrack 数据（未登录或尚未检查）"
+        return tr("📝 还没有 OnTrack 数据（未登录或尚未检查）", "📝 No OnTrack data yet (not signed in, or not checked yet)")
     out = []
     for unit in sorted({r["unit"] for r in rows}):
         mine = sorted((r for r in rows if r["unit"] == unit), key=lambda r: (r.get("target") or "9", r["abbr"]))
         done = [r for r in mine if r["status"] in GOOD]
         waiting = [r for r in mine if r["status"] not in GOOD and r["status"] not in TODO and r["status"] not in BAD]
         todo = [r for r in mine if r["status"] in TODO or r["status"] in BAD]
-        out.append(f"📝 <b>OnTrack {esc(unit)}</b>  ✅ {len(done)} · 📤 {len(waiting)} · ⏳ {len(todo)}（共 {len(mine)}）")
+        out.append(f"📝 <b>OnTrack {esc(unit)}</b>  ✅ {len(done)} · 📤 {len(waiting)} · ⏳ {len(todo)}"
+                   + tr(f"（共 {len(mine)}）", f" ({len(mine)} in all)"))
 
         def line(r, icon):
             target, due = _date(r.get("target")), _date(r.get("due"))
-            when = f" · 目标 {target:%m/%d}" if target else ""
+            when = tr(f" · 目标 {target:%m/%d}", f" · target {target:%m/%d}") if target else ""
             if icon == "⏳" and target:
                 days = (target - today).days
-                when += "（已过目标日）" if days < 0 else "（今天）" if days == 0 else f"（还有 {days} 天）"
+                when += (tr("（已过目标日）", " (past target)") if days < 0 else tr("（今天）", " (today)") if days == 0
+                         else tr(f"（还有 {days} 天）", f" (in {days} day{'s' if days != 1 else ''})"))
                 if due:
-                    when += f" · 截止 {due:%m/%d}"
+                    when += tr(f" · 截止 {due:%m/%d}", f" · due {due:%m/%d}")
             extra = f" · 💬{r['new_comments']}" if r.get("new_comments") else ""
-            return (f"{icon} {esc(r['abbr'])} {esc(r['name'])}（{GRADES.get(r['grade'], '')}）"
-                    f"{' · ' + esc(label(r['status'])) if icon != '✅' else ''}{when if icon != '✅' else ''}{extra}")
+            grade = GRADES.get(r["grade"], "")
+            return (f"{icon} {esc(r['abbr'])} {esc(r['name'])}" + tr(f"（{grade}）", f" ({grade})")
+                    + f"{' · ' + esc(label(r['status'])) if icon != '✅' else ''}{when if icon != '✅' else ''}{extra}")
 
         upcoming = [r for r in todo if r["status"] in BAD or not _date(r.get("target"))
                     or _date(r.get("target")) <= today + timedelta(days=14)]
         later = len(todo) - len(upcoming)
-        out.append(f"⏳ <b>未完成（{len(todo)}）</b>" if todo else "⏳ <b>未完成</b>：没有 ✨")
+        out.append(tr(f"⏳ <b>未完成（{len(todo)}）</b>", f"⏳ <b>To do ({len(todo)})</b>") if todo
+                   else tr("⏳ <b>未完成</b>：没有 ✨", "⏳ <b>To do</b>: nothing ✨"))
         out += [line(r, "⚠️" if r["status"] in BAD else "⏳") for r in upcoming]
         if later:
-            out.append(f"… 另有 {later} 项目标日在两周以后")
+            out.append(tr(f"… 另有 {later} 项目标日在两周以后", f"… and {later} more with targets over two weeks away"))
         if waiting:
-            out.append(f"📤 <b>已提交，等待反馈（{len(waiting)}）</b>")
+            out.append(tr(f"📤 <b>已提交，等待反馈（{len(waiting)}）</b>", f"📤 <b>Submitted, awaiting feedback ({len(waiting)})</b>"))
             out += [line(r, "📤") for r in waiting]
         if done:  # the long finished list folds away (tap to open)
-            out.append(f"<blockquote expandable>✅ <b>已完成 {len(done)} 项</b>（点开查看）\n"
+            out.append("<blockquote expandable>" + tr(f"✅ <b>已完成 {len(done)} 项</b>（点开查看）\n",
+                                                      f"✅ <b>{len(done)} done</b> (tap to open)\n")
                        + "\n".join(line(r, "✅") for r in done) + "</blockquote>")
         out.append("")
     return "\n".join(out).strip()

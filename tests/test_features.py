@@ -71,7 +71,7 @@ class Health(unittest.TestCase):
                 self.assertIn("已恢复", health.check_server({}, st, monitor.esc)[0])
 
     def test_login_line(self):
-        line = health.login_line([("Moodle", True, "剩 3 小时"), ("学生门户", False, "已过期"), ("Ed", True, "")], monitor.esc)
+        line = health.login_line([("Moodle", True, "剩 3 小时"), ("Portal", False, "已过期"), ("Ed", True, "")], monitor.esc)
         self.assertIn("portal-login.sh", line); self.assertNotIn("moodle-login.sh", line)
 
 

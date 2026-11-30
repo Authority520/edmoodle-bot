@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+from i18n import t as tr, weekday
 
 
 # ---------------------------------------------------------------- shared data
@@ -51,7 +51,7 @@ def deadlines(state, tz) -> list[dict]:
         done = open_ids is not None and str(d.get("id")) not in open_ids
         if sub and sub.get("done"):
             done = True
-        out.append({"when": datetime.fromtimestamp(int(epoch), tz), "unit": unit, "title": d.get("name") or "任务",
+        out.append({"when": datetime.fromtimestamp(int(epoch), tz), "unit": unit, "title": d.get("name") or tr("任务", "Task"),
                     "kind": d.get("type") or "moodle", "url": url, "uid": f"moodle-{d.get('id')}",
                     "done": done, "note": None if done or not sub else sub.get("status") or None})
     unit_codes = {k.split(":")[-1]: v for k, v in _unit_codes(state).items()}
@@ -86,7 +86,7 @@ def deadlines(state, tz) -> list[dict]:
             when = datetime.fromisoformat(str(r["target"])[:10] + "T23:59").replace(tzinfo=tz)
         except ValueError:
             continue
-        out.append({"when": when, "unit": r.get("unit") or "OnTrack", "title": f"{r.get('abbr')} {r.get('name')}（OnTrack 目标日）",
+        out.append({"when": when, "unit": r.get("unit") or "OnTrack", "title": f"{r.get('abbr')} {r.get('name')}" + tr("（OnTrack 目标日）", " (OnTrack target date)"),
                     "kind": "ontrack", "url": r.get("url"), "uid": f"ontrack-{r.get('project')}-{r.get('def')}",
                     "done": r.get("status") not in ("not_started", "working_on_it", "need_help", "redo",
                                                     "fix_and_resubmit", "attention_required")})
@@ -252,14 +252,18 @@ def grade_summary(state, weights: dict) -> tuple[list[dict], float | None]:
             if covered > 0:
                 mark = sum(w * m for w, m in matched.values()) / covered
                 units.append({"unit": unit, "mark": mark, "items": len(items), "weighted": True, "covered": covered,
-                              "basis": f"按占比加权，已出分的计分项目占总分 {num(covered)}%"})
+                              "basis": tr(f"按占比加权，已出分的计分项目占总分 {num(covered)}%",
+                                          f"weighted; graded items cover {num(covered)}% of the unit")})
             else:
                 units.append({"unit": unit, "mark": None, "items": len(items), "weighted": True, "covered": 0.0,
-                              "basis": f"计分项目还没出分；已出分的 {len(items)} 项没标占比（多为练习或完成度），不计入"})
+                              "basis": tr(f"计分项目还没出分；已出分的 {len(items)} 项没标占比（多为练习或完成度），不计入",
+                                          f"no weighted item graded yet; the {len(items)} graded items have no weight "
+                                          "(mostly practice or completion) and don't count")})
             continue
         mark = sum(p for _, p in items) / len(items)
         units.append({"unit": unit, "mark": mark, "items": len(items), "weighted": False, "covered": None,
-                      "basis": f"Moodle 没标占比，{len(items)} 项已出分的简单平均"})
+                      "basis": tr(f"Moodle 没标占比，{len(items)} 项已出分的简单平均",
+                                  f"no weights on Moodle; plain average of {len(items)} graded items")})
     # Monash WAM: credit points x year weighting (first-year units 0.5); all units here are 6cp level-1,
     # so the estimate is the plain mean of the unit marks.
     marks = [u["mark"] for u in units if u["mark"] is not None and counts_for_wam(u["unit"])]
@@ -275,36 +279,43 @@ def grade_block(state, weights: dict, esc: Callable) -> str | None:
     if not names:
         return None
     by = {u["unit"]: u for u in units}
-    head = "🎓 <b>成绩</b>" + (f" · WAM 估算 <b>{wam:.1f}</b>" if wam is not None else "")
-    out = [head, "<i>只算已出分的计分项目；MPU 课不计入 WAM，仅供参考</i>"]
+    head = tr("🎓 <b>成绩</b>", "🎓 <b>Grades</b>") + (tr(" · WAM 估算 ", " · WAM estimate ") + f"<b>{wam:.1f}</b>" if wam is not None else "")
+    out = [head, tr("<i>只算已出分的计分项目；MPU 课不计入 WAM，仅供参考</i>",
+                    "<i>Only graded, weighted items count; MPU units are left out of the WAM. An estimate only.</i>")]
     detail = []
     for unit in names:
         u, o = by.get(unit), outlook.get(unit)
         mark = f"<b>{u['mark']:.1f}%</b>" if u and u["mark"] is not None else "—"
         out.append(f"\n<b>{esc(unit)}</b>  {mark}")
         if u and u["mark"] is not None and u.get("covered") is not None:
-            sub = f"已出分 {num(u['covered'])}%"
+            sub = tr(f"已出分 {num(u['covered'])}%", f"{num(u['covered'])}% graded")
         elif u and u["mark"] is not None:
-            sub = "Moodle 没标占比，按已出分项简单平均"
+            sub = tr("Moodle 没标占比，按已出分项简单平均", "no weights on Moodle: plain average of graded items")
         else:
-            sub = "计分项目还没出分"
+            sub = tr("计分项目还没出分", "nothing weighted graded yet")
         if o and o["outcome"] == "passed":
-            sub += " · ✅ 已过及格线"
+            sub += tr(" · ✅ 已过及格线", " · ✅ passed")
         elif o and o["outcome"] == "unreachable":
-            sub += " · ❌ 剩余全拿满也不到 50"
+            sub += tr(" · ❌ 剩余全拿满也不到 50", " · ❌ can't reach 50 even with full marks")
         elif o and o["outcome"] in ("on-track", "at-risk"):
-            sub += f" · {'🟠' if o['outcome'] == 'at-risk' else '🟢'} 及格需剩余平均 <b>{o['need_avg']:.0f}%</b>"
+            icon = "🟠" if o["outcome"] == "at-risk" else "🟢"
+            sub += tr(f" · {icon} 及格需剩余平均 <b>{o['need_avg']:.0f}%</b>", f" · {icon} need <b>{o['need_avg']:.0f}%</b> on the rest to pass")
         out.append(f"└ {sub}")
         if o and o["graded_weight"]:
-            line = (f"<b>{esc(unit)}</b> 已拿 {num(o['earned'])} / {num(o['graded_weight'])} 分，"
-                    f"及格还差 {o['needed']:.1f} 分（剩余 {num(o['pending'])}%）")
+            line = f"<b>{esc(unit)}</b> " + tr(f"已拿 {num(o['earned'])} / {num(o['graded_weight'])} 分，"
+                                               f"及格还差 {o['needed']:.1f} 分（剩余 {num(o['pending'])}%）",
+                                               f"{num(o['earned'])} / {num(o['graded_weight'])} marks so far, "
+                                               f"{o['needed']:.1f} more to pass ({num(o['pending'])}% to go)")
         else:
-            line = f"<b>{esc(unit)}</b> {esc(u['basis']) if u else '还没有出分'}"
+            line = f"<b>{esc(unit)}</b> " + (esc(u["basis"]) if u else tr("还没有出分", "nothing graded yet"))
         if o and o["unlisted"] >= 1:
-            line += f"；{num(o['unlisted'])}% 在 Moodle 没标占比（多为期末考试）"
+            line += tr(f"；{num(o['unlisted'])}% 在 Moodle 没标占比（多为期末考试）",
+                       f"; {num(o['unlisted'])}% has no weight on Moodle (usually the final exam)")
         detail.append(line)
     out.append("")
-    out.append(fold(detail + ["按 Moodle 标注的占比估算，未计 hurdle（如期末最低分要求）"], "📐 计算明细（点开）"))
+    out.append(fold(detail + [tr("按 Moodle 标注的占比估算，未计 hurdle（如期末最低分要求）",
+                                 "Estimated from the weights on Moodle; hurdles (e.g. a minimum exam mark) are not modelled")],
+                    tr("📐 计算明细（点开）", "📐 Workings (tap to open)")))
     return "\n".join(out)
 
 
@@ -315,8 +326,9 @@ def fmt_unit_mark(u: dict, esc: Callable) -> str:
 
 def fmt_wam(wam: float | None) -> str:
     if wam is None:
-        return "WAM 估算：暂无（计分项目还没出分）"
-    return f"WAM 估算：<b>{wam:.1f}</b>（只算已出分的计分项目，MPU 不计，仅供参考）"
+        return tr("WAM 估算：暂无（计分项目还没出分）", "WAM estimate: none yet (nothing weighted is graded)")
+    return tr(f"WAM 估算：<b>{wam:.1f}</b>（只算已出分的计分项目，MPU 不计，仅供参考）",
+              f"WAM estimate: <b>{wam:.1f}</b> (graded weighted items only, MPU left out; an estimate)")
 
 
 WEIGHT_RE = re.compile(r"weight\w*\s*[:：]?\s*(\d+(?:\.\d+)?)\s*%|\((\d+(?:\.\d+)?)\s*%\)\s*$", re.I)
@@ -384,31 +396,33 @@ def pass_outlook(state, weights: dict) -> list[dict]:
 def fmt_outlook(o: dict, esc: Callable) -> str:
     head = f"📊 <b>{esc(o['unit'])}</b> "
     if o["outcome"] == "not-started":
-        body = f"还没有带占比的项目出分（{num(o['pending'])}% 待考核）"
+        body = tr(f"还没有带占比的项目出分（{num(o['pending'])}% 待考核）", f"nothing weighted graded yet ({num(o['pending'])}% to go)")
     else:
         rate = o["earned"] / o["graded_weight"] * 100 if o["graded_weight"] else 0
-        body = f"已拿 <b>{num(o['earned'])}</b> / {num(o['graded_weight'])} 分（得分率 {rate:.0f}%）"
+        body = tr(f"已拿 <b>{num(o['earned'])}</b> / {num(o['graded_weight'])} 分（得分率 {rate:.0f}%）",
+                  f"<b>{num(o['earned'])}</b> / {num(o['graded_weight'])} marks so far ({rate:.0f}%)")
         if o["outcome"] == "passed":
-            body += " · ✅ 已过 50 分及格线"
+            body += tr(" · ✅ 已过 50 分及格线", " · ✅ past the 50 pass mark")
         elif o["outcome"] == "unreachable":
-            body += f" · ❌ 剩余 {num(o['pending'])}% 全拿满也不到 50"
+            body += tr(f" · ❌ 剩余 {num(o['pending'])}% 全拿满也不到 50", f" · ❌ full marks on the last {num(o['pending'])}% still won't reach 50")
         else:
             icon = "🟠" if o["outcome"] == "at-risk" else "🟢"
-            body += (f"\n   {icon} 及格还差 {o['needed']:.1f} 分：剩余 {num(o['pending'])}% 平均需拿 "
-                     f"<b>{o['need_avg']:.0f}%</b>")
+            body += tr(f"\n   {icon} 及格还差 {o['needed']:.1f} 分：剩余 {num(o['pending'])}% 平均需拿 <b>{o['need_avg']:.0f}%</b>",
+                       f"\n   {icon} {o['needed']:.1f} more to pass: average <b>{o['need_avg']:.0f}%</b> on the last {num(o['pending'])}%")
     if o["unlisted"] >= 1:
-        body += f"\n   <i>其中 {o['unlisted']:.0f}% 在 Moodle 没标占比（多为期末考试），按未出分计</i>"
+        body += tr(f"\n   <i>其中 {o['unlisted']:.0f}% 在 Moodle 没标占比（多为期末考试），按未出分计</i>",
+                   f"\n   <i>{o['unlisted']:.0f}% has no weight on Moodle (usually the final exam) and counts as not graded yet</i>")
     return head + body
 
 
 def fmt_left(delta: timedelta) -> str:
     secs = int(delta.total_seconds())
     if secs < 0:
-        return "已逾期"
+        return tr("已逾期", "overdue")
     d, h = secs // 86400, secs % 86400 // 3600
     if d:
-        return f"剩 {d} 天 {h} 小时" if h else f"剩 {d} 天"
-    return f"剩 {h} 小时" if h else f"剩 {max(secs // 60, 1)} 分钟"
+        return tr(f"剩 {d} 天 {h} 小时", f"{d} d {h} h left") if h else tr(f"剩 {d} 天", f"{d} d left")
+    return tr(f"剩 {h} 小时", f"{h} h left") if h else tr(f"剩 {max(secs // 60, 1)} 分钟", f"{max(secs // 60, 1)} min left")
 
 
 def fold(lines: list[str], title: str) -> str:
@@ -419,9 +433,9 @@ def fold(lines: list[str], title: str) -> str:
 def day_label(d: date, today: date) -> str:
     """'周一 11/30 · 剩 4 天' / '今天' / '明天' / '已逾期' — one countdown per day instead of per line."""
     diff = (d - today).days
-    rel = ("今天" if diff == 0 else "明天" if diff == 1 else "后天" if diff == 2 else
-           "已逾期" if diff < 0 else f"剩 {diff} 天")
-    return f"{WEEKDAYS[d.weekday()]} {d.month}/{d.day} · {rel}"
+    rel = (tr("今天", "today") if diff == 0 else tr("明天", "tomorrow") if diff == 1 else
+           tr("后天", "in 2 days") if diff == 2 else tr("已逾期", "overdue") if diff < 0 else tr(f"剩 {diff} 天", f"in {diff} days"))
+    return f"{weekday(d.weekday())} {d.month}/{d.day} · {rel}"
 
 
 def task_block(items: list[dict], now: datetime, esc: Callable, title: str, empty: str, limit: int = 20) -> str:
@@ -436,9 +450,9 @@ def task_block(items: list[dict], now: datetime, esc: Callable, title: str, empt
         t = esc(html.unescape(str(d["title"])))  # Moodle names arrive HTML-escaped ("Q&amp;A")
         return f'<a href="{esc(d["url"])}">{t}</a>' if d.get("url") else t
 
-    out = [title + (f" · <b>未完成 {len(todo)}</b>" if todo else "")]
+    out = [title + (tr(f" · <b>未完成 {len(todo)}</b>", f" · <b>{len(todo)} open</b>") if todo else "")]
     if not todo:
-        out.append("未完成：没有 ✨")
+        out.append(tr("未完成：没有 ✨", "Open: none ✨"))
     last = None
     for d in todo[:limit]:
         day = d["when"].date()
@@ -450,14 +464,14 @@ def task_block(items: list[dict], now: datetime, esc: Callable, title: str, empt
         out.append(f"{icon} <code>{d['when']:%H:%M}</code> <b>{esc(d['unit'])}</b> {name(d)}"
                    + (f"\n      ⚠️ {esc(d['note'])}" if d.get("note") else ""))
     if len(todo) > limit:
-        out.append(f"… 还有 {len(todo) - limit} 项")
+        out.append(tr(f"… 还有 {len(todo) - limit} 项", f"… and {len(todo) - limit} more"))
     if done:
         out.append("")
         # finished items need no link: plain titles keep the message under Telegram's one-message size
         out.append(fold([f"☑️ {d['when']:%m/%d} <b>{esc(d['unit'])}</b> {esc(html.unescape(str(d['title'])))}"
                          for d in done[:limit]]
-                        + ([f"… 还有 {len(done) - limit} 项"] if len(done) > limit else []),
-                        f"✅ <b>已完成 {len(done)} 项</b>（点开查看）"))
+                        + ([tr(f"… 还有 {len(done) - limit} 项", f"… and {len(done) - limit} more")] if len(done) > limit else []),
+                        tr(f"✅ <b>已完成 {len(done)} 项</b>（点开查看）", f"✅ <b>{len(done)} done</b> (tap to open)")))
     return "\n".join(out)
 
 # ---------------------------------------------------------------- briefing
@@ -469,8 +483,11 @@ def briefing(kind: str, state, tz, esc: Callable, live_due: list[dict] | None = 
     days = 1 if kind == "daily" else 7
     start = today if kind == "daily" else today + timedelta(days=1)
     end = start + timedelta(days=days)
-    title = (f"☀️ <b>早报 · {today.month}月{today.day}日 {WEEKDAYS[today.weekday()]}</b>" if kind == "daily"
-             else f"🗓 <b>下周概览 · {start.month}/{start.day} – {(end - timedelta(days=1)).month}/{(end - timedelta(days=1)).day}</b>")
+    last = end - timedelta(days=1)
+    title = (tr(f"☀️ <b>早报 · {today.month}月{today.day}日 {weekday(today.weekday())}</b>",
+                f"☀️ <b>Morning briefing · {weekday(today.weekday())} {today.day}/{today.month}</b>") if kind == "daily"
+             else tr(f"🗓 <b>下周概览 · {start.month}/{start.day} – {last.month}/{last.day}</b>",
+                     f"🗓 <b>Next week · {start.day}/{start.month} – {last.day}/{last.month}</b>"))
     parts = [title]
 
     # attendance codes posted for classes in this window (reminder only, never submitted)
@@ -481,7 +498,7 @@ def briefing(kind: str, state, tz, esc: Callable, live_due: list[dict] | None = 
             found = [c for c in codes_mod.recent(state, tz, codes_cfg, days_back=0, days_ahead=ahead)
                      if (c.day or "") >= start.isoformat()]
             if found:
-                parts.append("🔑 <b>签到码</b>\n" + "\n".join(
+                parts.append(tr("🔑 <b>签到码</b>\n", "🔑 <b>Attendance codes</b>\n") + "\n".join(
                     f"• {esc(c.day or '')} {esc(c.time or '')} {esc(c.unit)} {esc(c.kind.title())} {c.number:02d} → "
                     f"<code>{esc(c.code)}</code>" for c in found))
         except Exception:
@@ -495,8 +512,9 @@ def briefing(kind: str, state, tz, esc: Callable, live_due: list[dict] | None = 
         for d in dl:
             if d["uid"].startswith("moodle-"):
                 d["done"] = d["uid"] not in live_ids
-    parts.append(task_block(dl, now, esc, "⏰ <b>48 小时内截止</b>" if kind == "daily" else "⏰ <b>本周截止</b>",
-                            "48 小时内没有截止 ✨" if kind == "daily" else "下周没有截止 ✨"))
+    parts.append(task_block(dl, now, esc,
+                            tr("⏰ <b>48 小时内截止</b>", "⏰ <b>Due in 48 h</b>") if kind == "daily" else tr("⏰ <b>本周截止</b>", "⏰ <b>Due this week</b>"),
+                            tr("48 小时内没有截止 ✨", "Nothing due in 48 h ✨") if kind == "daily" else tr("下周没有截止 ✨", "Nothing due next week ✨")))
 
     # exams in the next 30 days (from the student portal), with a countdown
     try:
@@ -504,7 +522,7 @@ def briefing(kind: str, state, tz, esc: Callable, live_due: list[dict] | None = 
         soon = [x for x in portal.upcoming(state, tz)
                 if datetime.fromisoformat(x["start"]) <= now + timedelta(days=30)]
         if soon:
-            parts.append("🎓 <b>考试倒计时</b>\n" + "\n".join(portal.fmt_exam(x, esc, now) for x in soon))
+            parts.append(tr("🎓 <b>考试倒计时</b>\n", "🎓 <b>Exam countdown</b>\n") + "\n".join(portal.fmt_exam(x, esc, now) for x in soon))
     except Exception:
         pass
 
@@ -515,17 +533,18 @@ def briefing(kind: str, state, tz, esc: Callable, live_due: list[dict] | None = 
         per_unit: dict[str, int] = {}
         for x in todo:
             per_unit[x["unit"]] = per_unit.get(x["unit"], 0) + 1
-        head = (f"📘 <b>Ed 未完成 Lesson · {len(todo)} 个</b>"
-                + (f"（⚠️ {len(behind)} 个开放超过一周）" if behind else "")
-                + "\n" + " · ".join(f"{esc(u)} {n} 个" for u, n in per_unit.items()))
+        head = (tr(f"📘 <b>Ed 未完成 Lesson · {len(todo)} 个</b>", f"📘 <b>Unfinished Ed lessons · {len(todo)}</b>")
+                + (tr(f"（⚠️ {len(behind)} 个开放超过一周）", f" (⚠️ {len(behind)} open for over a week)") if behind else "")
+                + "\n" + " · ".join(tr(f"{esc(u)} {n} 个", f"{esc(u)} {n}") for u, n in per_unit.items()))
         cap = 5 if kind == "daily" else 8
         shown = (behind or todo)[:cap]
         lines = [f'{"⚠️" if x["behind"] else "•"} <b>{esc(x["unit"])}</b> <a href="{esc(x["url"])}">{esc(x["title"])}</a>'
-                 + ("（已开始）" if x["status"] == "attempted" else "") for x in shown]
+                 + (tr("（已开始）", " (started)") if x["status"] == "attempted" else "") for x in shown]
         rest = len(behind or todo) - len(shown)
         if rest > 0:
-            lines.append(f"… 还有 {rest} 个，去 Ed 查看")
-        parts.append(head + "\n" + fold(lines, "最该补的几个（点开）" if behind else "列表（点开）"))
+            lines.append(tr(f"… 还有 {rest} 个，去 Ed 查看", f"… and {rest} more on Ed"))
+        parts.append(head + "\n" + fold(lines, tr("最该补的几个（点开）", "Most overdue (tap to open)") if behind
+                                         else tr("列表（点开）", "List (tap to open)")))
 
     if kind == "weekly":
         block = grade_block(state, weights or {}, esc)
@@ -563,7 +582,7 @@ def build_ics(state, tz) -> str:
     """Deadlines (Moodle, Ed lessons, OnTrack target dates) and exams as an iCalendar feed."""
     stamp = _utc(datetime.now(tz))
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//monash-monitor//CN", "CALSCALE:GREGORIAN",
-             "METHOD:PUBLISH", "X-WR-CALNAME:Monash 截止与考试", f"X-WR-TIMEZONE:{tz}",
+             "METHOD:PUBLISH", "X-WR-CALNAME:" + tr("Monash 截止与考试", "Monash deadlines and exams"), f"X-WR-TIMEZONE:{tz}",
              "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H"]
 
     try:
@@ -578,19 +597,19 @@ def build_ics(state, tz) -> str:
                   _fold(f"SUMMARY:🎓 {_ics_escape(x['unit'])} {_ics_escape(x['kind'])}"),
                   *([_fold(f"LOCATION:{_ics_escape(x['location'])}")] if x.get("location") else []),
                   "CATEGORIES:Exam",
-                  "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:明天考试", "TRIGGER:-P1D", "END:VALARM",
+                  "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + tr("明天考试", "Exam tomorrow"), "TRIGGER:-P1D", "END:VALARM",
                   "END:VEVENT"]
 
     for d in deadlines(state, tz):
         start = d["when"] - timedelta(minutes=30)
         done = d.get("done") and d["when"] > datetime.now(tz)
         alarms = [] if done else [
-            "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:明天截止", "TRIGGER;RELATED=END:-P1D", "END:VALARM",
-            "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:3 小时后截止", "TRIGGER;RELATED=END:-PT3H", "END:VALARM"]
+            "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + tr("明天截止", "Due tomorrow"), "TRIGGER;RELATED=END:-P1D", "END:VALARM",
+            "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + tr("3 小时后截止", "Due in 3 hours"), "TRIGGER;RELATED=END:-PT3H", "END:VALARM"]
         lines += ["BEGIN:VEVENT", f"UID:{d['uid']}@monash-monitor", f"DTSTAMP:{stamp}",
                   f"DTSTART:{_utc(start)}", f"DTEND:{_utc(d['when'])}",
                   _fold(f"SUMMARY:{'✅' if done else '⏰'} {_ics_escape(d['unit'])} {_ics_escape(d['title'])}"),
-                  _fold(f"DESCRIPTION:截止 {d['when']:%Y-%m-%d %H:%M}"
+                  _fold("DESCRIPTION:" + tr("截止 ", "Due ") + f"{d['when']:%Y-%m-%d %H:%M}"
                         + (f"\\n{_ics_escape(d['url'])}" if d.get("url") else "")),
                   *([_fold(f"URL:{d['url']}")] if d.get("url") else []), "CATEGORIES:Deadline",
                   *alarms, "END:VEVENT"]

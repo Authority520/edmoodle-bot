@@ -74,5 +74,5 @@
   <text x="514" y="514" class="f m">└ 35% graded · 🟢 need 38% on the rest to pass</text>
   <text x="514" y="536" class="f m">📐 Workings (tap to open)</text>
 
-  <text x="480" y="584" text-anchor="middle" class="f m">Example messages, translated · the bot currently replies in Chinese · all data made up</text>
+  <text x="480" y="584" text-anchor="middle" class="f m">Example messages with "language": "en" · all names, units and numbers are made up</text>
 </svg>

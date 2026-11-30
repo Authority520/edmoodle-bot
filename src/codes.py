@@ -24,6 +24,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from i18n import t
 from media import MOODLE_IMAGE_RE, fetch_image, moodle_post_images
 
 ACTIVITY = r"(Workshop|Applied|Seminar|Lecture|Tutorial|Laboratory|Lab|Studio|Practical|Pass)"
@@ -274,9 +275,9 @@ def collect_ed_codes(cfg: dict, state, run_json: Callable, units: list[dict], tz
         threads = run_json(["edstem", "threads", "search", str(uid), "attendance", "--since", "21d",
                             "--limit", "10", "--json"])
         threads = threads if isinstance(threads, list) else threads.get("items", []) if isinstance(threads, dict) else []
-        for t in threads:
-            tid = str(t.get("id"))
-            stamp = str(t.get("updatedAt") or t.get("createdAt") or "")
+        for thread in threads:
+            tid = str(thread.get("id"))
+            stamp = str(thread.get("updatedAt") or thread.get("createdAt") or "")
             seen = state.get("codes:posts", f"ed-{tid}")
             if seen and seen[1].get("stamp") == stamp:
                 continue
@@ -294,7 +295,7 @@ def collect_ed_codes(cfg: dict, state, run_json: Callable, units: list[dict], tz
                 codes += parse_codes(text, short, source, posted, ref_year, tz)
                 if cfg.get("ocr", True):
                     srcs = [html.unescape(x) for x in re.findall(r'<image[^>]*src="([^"]+)"', detail.get("content") or "")]
-                    codes += codes_from_images(srcs, short, source + "（图片）", posted, ref_year, tz)
+                    codes += codes_from_images(srcs, short, source + t("（图片）", " (image)"), posted, ref_year, tz)
             found += _store(state, codes)
             state.put("codes:posts", f"ed-{tid}", {"stamp": stamp, "codes": len(codes)})
     return found
@@ -319,10 +320,10 @@ def collect_moodle_codes(cfg: dict, state, run_json: Callable, tz) -> list[Code]
         unit = unit_label(n.get("unit_code"), "Moodle")
         posted = int(post.get("time_created") or time.time())
         ref_year = datetime.fromtimestamp(posted, tz).year
-        source = f"Moodle {unit} 公告"
+        source = t(f"Moodle {unit} 公告", f"Moodle {unit} announcement")
         codes = parse_codes(MOODLE_IMAGE_RE.sub(" ", body), unit, source, posted, ref_year, tz)
         if cfg.get("ocr", True):
-            codes += codes_from_images(moodle_post_images(body), unit, source + "（图片）", posted, ref_year, tz)
+            codes += codes_from_images(moodle_post_images(body), unit, source + t("（图片）", " (image)"), posted, ref_year, tz)
         found += _store(state, codes)
         state.put("codes:posts", key, {"stamp": stamp, "codes": len(codes)})
     return found
@@ -345,7 +346,8 @@ def is_mine(c: Code, cfg: dict) -> bool:
 
 def fmt_code(c: Code, esc: Callable) -> str:
     when = " · ".join(x for x in (c.day, c.time) if x)
-    return (f"🔑 <b>[签到码 {esc(c.unit)}]</b> {esc(c.kind.title())} {c.number:02d}"
+    return (t(f"🔑 <b>[签到码 {esc(c.unit)}]</b>", f"🔑 <b>[Attendance code {esc(c.unit)}]</b>")
+            + f" {esc(c.kind.title())} {c.number:02d}"
             f"{' · ' + esc(when) if when else ''} → <code>{esc(c.code)}</code>")
 
 
@@ -393,14 +395,15 @@ def summary(state, tz, cfg: dict, esc: Callable) -> str:
     """/code: recent codes grouped by day."""
     codes = recent(state, tz, cfg)
     if not codes:
-        return "🔑 <b>签到码</b>\n近期没有找到签到码（只读 Ed 和 Moodle 上教职人员发的帖子）"
-    out, last = ["🔑 <b>签到码</b> · 前 3 天到后 7 天"], None
+        return t("🔑 <b>签到码</b>\n近期没有找到签到码（只读 Ed 和 Moodle 上教职人员发的帖子）",
+                 "🔑 <b>Attendance codes</b>\nNo recent codes found (only staff posts on Ed and Moodle are read)")
+    out, last = [t("🔑 <b>签到码</b> · 前 3 天到后 7 天", "🔑 <b>Attendance codes</b> · last 3 to next 7 days")], None
     for c in codes:
-        day = c.day or f"{datetime.fromtimestamp(c.posted, tz):%Y-%m-%d}（发布日）"
+        day = c.day or f"{datetime.fromtimestamp(c.posted, tz):%Y-%m-%d}" + t("（发布日）", " (posted)")
         if day != last:
             out.append(f"\n<b>{esc(day)}</b>")
             last = day
         out.append(f"{esc(c.time or '')} {esc(c.unit)} {esc(c.kind.title())} {c.number:02d} → "
                    f"<code>{esc(c.code)}</code>  <i>{esc(c.source)}</i>")
-    out.append("\n<i>只提醒，不会替你提交。</i>")
+    out.append(t("\n<i>只提醒，不会替你提交。</i>", "\n<i>Reminder only: nothing is submitted for you.</i>"))
     return "\n".join(out)

@@ -27,19 +27,28 @@ from zoneinfo import ZoneInfo
 APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 import paths  # noqa: E402
+from i18n import set_language, t  # noqa: E402
 
 LOCK = paths.ROOT / "data/renew.lock"
 LOG = paths.ROOT / "data/renew.log"
 
 
+def _config() -> dict:
+    try:
+        return json.loads(paths.CONFIG.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
 def _timezone() -> ZoneInfo:
     try:
-        return ZoneInfo(json.loads(paths.CONFIG.read_text(encoding="utf-8")).get("timezone") or "Asia/Kuala_Lumpur")
+        return ZoneInfo(_config().get("timezone") or "Asia/Kuala_Lumpur")
     except Exception:
         return ZoneInfo("Asia/Kuala_Lumpur")
 
 
 TZ = _timezone()
+set_language(_config().get("language"))
 MAX_BYTES = 16384
 KINDS = ("okta", "moodle", "portal")
 
@@ -97,19 +106,19 @@ def okta(value: str) -> dict:
     if target.exists():
         shutil.copy2(target, target.with_name("okta.cookie.prev"))
     ontrack._write_secret(target, cookie + "\n")
-    lines = ["🔁 <b>已用 Chrome 里的登录自动续期 Okta</b>"]
+    lines = [t("🔁 <b>已用 Chrome 里的登录自动续期 Okta</b>", "🔁 <b>Okta renewed from your Chrome sign-in</b>")]
     try:
         until = datetime.fromisoformat(str(info.get("expiresAt")).replace("Z", "+00:00")).astimezone(TZ)
-        lines[0] += f"（这份会话到 {until:%m/%d %H:%M}）"
+        lines[0] += t(f"（这份会话到 {until:%m/%d %H:%M}）", f" (session until {until:%m/%d %H:%M})")
     except ValueError:
         pass
     try:
         ontrack.renew_from_okta()
         ontrack.access_token(force=True)
         ontrack.api_get("projects")
-        lines.append("✓ OnTrack 已续期")
+        lines.append(t("✓ OnTrack 已续期", "✓ OnTrack renewed"))
     except Exception as exc:
-        lines.append(f"⚠️ OnTrack 续期失败：{type(exc).__name__}")
+        lines.append(t("⚠️ OnTrack 续期失败：", "⚠️ OnTrack renewal failed: ") + type(exc).__name__)
     notify("\n".join(lines))
     return result("okta", "installed", "; ".join(lines[1:]))
 
@@ -138,7 +147,7 @@ def moodle(value: str) -> dict:
     code, status = moodle_cli(["auth", "status"])
     if not (isinstance(status, dict) and status.get("session_alive") is True):
         return result("moodle", "error", "saved, but moodle auth status is not alive")
-    notify("🔁 <b>已用 Chrome 里的登录自动续期 Moodle</b>")
+    notify(t("🔁 <b>已用 Chrome 里的登录自动续期 Moodle</b>", "🔁 <b>Moodle renewed from your Chrome sign-in</b>"))
     return result("moodle", "installed", "MoodleSession saved")
 
 
@@ -173,7 +182,8 @@ def portal(value: str) -> dict:
                and saved.get("refreshToken") != (current or {}).get("refreshToken"))
     if not rotated:
         p._save(data)
-    notify("🔁 <b>已用 Chrome 里的登录自动续期学生门户</b>（考试表）")
+    notify(t("🔁 <b>已用 Chrome 里的登录自动续期学生门户</b>（考试表）",
+             "🔁 <b>Student portal renewed from your Chrome sign-in</b> (exam timetable)"))
     return result("portal", "installed", "portal login saved")
 
 

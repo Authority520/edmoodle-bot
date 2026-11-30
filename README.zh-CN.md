@@ -22,7 +22,7 @@
 它以几个 systemd 服务的形式跑在任意一台小型 Linux 服务器上。全程只读：不会在 Ed、Moodle、OnTrack 或学生门户上
 发帖、提交或修改任何东西。
 
-> **语言：** Telegram 消息目前是简体中文，欢迎贡献其他语言的翻译。
+> **语言：** 所有 Telegram 消息都可以用简体中文或英文，在配置里设置 `"language"` 即可。
 >
 > 这是个人独立项目，与 Monash University 无关。连接账号前，请确认这种访问方式符合 Monash、Moodle 和 Ed 的规定，
 > 并保持较低的轮询频率（自带的定时器每 10 分钟检查一次）。
@@ -136,6 +136,7 @@ Ed 和 Moodle 的登录信息留在两个命令行工具自己的缓存里。以
 
 | 配置项 | 默认值 | 含义 |
 |---|---|---|
+| `language` | `zh-CN` | 所有 Telegram 消息的语言：`zh-CN`（简体中文）或 `en`（英文） |
 | `timezone` | `Asia/Kuala_Lumpur` | 所有时间按这个时区显示 |
 | `error_alert_hours` | `6` | 同一个错误最多每隔这么多小时提醒一次 |
 | `preview_chars` | `700` | 帖子正文预览长度（公告是它的两倍） |

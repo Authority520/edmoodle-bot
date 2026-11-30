@@ -22,6 +22,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import paths
+from i18n import t, weekday
 
 ORIGIN = "https://home.student.monash"
 EVENTS_URL = f"{ORIGIN}/api/student/userEvents?strict=false"
@@ -159,17 +160,21 @@ def parse_exams(body: dict) -> list[dict]:
 # ------------------------------------------------------------------ monitor check
 
 WATCH = ("start", "end", "location", "seat", "kind")
-LABEL = {"start": "开始时间", "end": "结束时间", "location": "地点", "seat": "座位", "kind": "类型"}
+LABEL = {"start": ("开始时间", "start time"), "end": ("结束时间", "end time"), "location": ("地点", "venue"),
+         "seat": ("座位", "seat"), "kind": ("类型", "type")}
 
 
 def fmt_exam(x: dict, esc, with_countdown: datetime | None = None) -> str:
     s, e = datetime.fromisoformat(x["start"]), datetime.fromisoformat(x["end"])
-    days = "一二三四五六日"[s.weekday()]
     line = (f"<b>{esc(x['unit'])}</b> {esc(x['kind'])}\n"
-            f"   🗓 {s:%m/%d} 周{days} {s:%H:%M}–{e:%H:%M}")
+            f"   🗓 {s:%m/%d} {weekday(s.weekday())} {s:%H:%M}–{e:%H:%M}")
     if with_countdown:
         left = s - with_countdown
-        line += f"（{'还有 ' + str(left.days) + ' 天' if left.days >= 1 else '今天' if left.total_seconds() > 0 else '已结束'}）"
+        if left.days >= 1:
+            when = t(f"还有 {left.days} 天", f"in {left.days} days" if left.days > 1 else "in 1 day")
+        else:
+            when = t("今天", "today") if left.total_seconds() > 0 else t("已结束", "finished")
+        line += t(f"（{when}）", f" ({when})")
     if x.get("location"):
         line += f"\n   📍 {esc(x['location'])}"
     if x.get("seat") and x["seat"] not in (x.get("location") or ""):
@@ -197,17 +202,20 @@ def check_exams(cfg: dict, state, tz: ZoneInfo, esc, fetch=fetch_events) -> list
         old = state.get("portal:exams", eid)
         if not baseline:
             if old is None:
-                lines.append("🎓 <b>[考试] 新的考试安排</b>\n" + fmt_exam(x, esc))
+                lines.append(t("🎓 <b>[考试] 新的考试安排</b>\n", "🎓 <b>[Exam] New exam</b>\n") + fmt_exam(x, esc))
             else:
                 changed = [k for k in WATCH if old[1].get(k) != x.get(k)]
                 if changed:
-                    what = "、".join(LABEL[k] for k in changed)
-                    lines.append(f"🚨 <b>[考试] {esc(x['unit'])} 的{what}有变化</b>\n" + fmt_exam(x, esc))
+                    what = t("、", ", ").join(t(*LABEL[k]) for k in changed)
+                    lines.append(t(f"🚨 <b>[考试] {esc(x['unit'])} 的{what}有变化</b>\n",
+                                   f"🚨 <b>[Exam] {esc(x['unit'])}: {what} changed</b>\n") + fmt_exam(x, esc))
         state.put("portal:exams", eid, x)
     for key, old in list(_rows(state)):
         if key not in current and not baseline and datetime.fromisoformat(old["start"]) > datetime.now(tz):
-            lines.append(f"🚨 <b>[考试] {esc(old['unit'])} {esc(old['kind'])} 已从考试表移除</b>（原定 "
-                         f"{datetime.fromisoformat(old['start']):%m/%d %H:%M}），请到学生门户确认")
+            was = f"{datetime.fromisoformat(old['start']):%m/%d %H:%M}"
+            lines.append(t(f"🚨 <b>[考试] {esc(old['unit'])} {esc(old['kind'])} 已从考试表移除</b>（原定 {was}），请到学生门户确认",
+                           f"🚨 <b>[Exam] {esc(old['unit'])} {esc(old['kind'])} was removed from the timetable</b> "
+                           f"(was {was}). Please check the student portal."))
             state.db.execute("DELETE FROM items WHERE source='portal:exams' AND key=?", (key,))
     state.mark_baselined("portal:exams")
     now = datetime.now(tz)
@@ -221,8 +229,9 @@ def check_exams(cfg: dict, state, tz: ZoneInfo, esc, fetch=fetch_events) -> list
                     for h in cfg.get("exam_reminder_hours", [168, 24]):
                         if h >= hours:
                             state.set_flag(f"exam:remind:{x['id']}:{x['start']}:{h}")
-                    when = "明天" if left_h <= 36 else f"{int(left_h // 24)} 天后"
-                    lines.append(f"⏰ <b>[考试] {when}考试</b>\n" + fmt_exam(x, esc)
+                    when = (t("明天", "tomorrow") if left_h <= 36
+                            else t(f"{int(left_h // 24)} 天后", f"in {int(left_h // 24)} days"))
+                    lines.append(t(f"⏰ <b>[考试] {when}考试</b>\n", f"⏰ <b>[Exam] {when}</b>\n") + fmt_exam(x, esc)
                                  + (f"\n   📝 {esc(x['notes'])}" if x.get("notes") else ""))
                 break
     return lines
@@ -240,12 +249,15 @@ def upcoming(state, tz: ZoneInfo) -> list[dict]:
 
 def summary(state, tz: ZoneInfo, esc) -> str:
     if credentials() is None:
-        return ("🎓 还没连上学生门户，看不到考试表。\n"
-                "在服务器运行 <code>scripts/portal-login.sh</code> 连接（步骤见脚本开头的说明）")
+        return t("🎓 还没连上学生门户，看不到考试表。\n"
+                 "在服务器运行 <code>scripts/portal-login.sh</code> 连接（步骤见脚本开头的说明）",
+                 "🎓 The student portal isn't connected, so there's no exam timetable yet.\n"
+                 "Run <code>scripts/portal-login.sh</code> on the server (steps are at the top of the script).")
     exams = upcoming(state, tz)
     if not exams:
         checked = state.flag("portal:checked")
-        return "🎓 考试表还没发布（或已全部考完）" + (
-            f"\n<i>最近检查：{datetime.fromtimestamp(checked[1], tz):%m/%d %H:%M}</i>" if checked else "")
+        return t("🎓 考试表还没发布（或已全部考完）", "🎓 No exam timetable yet (or all exams are done)") + (
+            t("\n<i>最近检查：", "\n<i>Last checked: ") + f"{datetime.fromtimestamp(checked[1], tz):%m/%d %H:%M}</i>"
+            if checked else "")
     now = datetime.now(tz)
-    return "🎓 <b>考试安排</b>\n" + "\n".join(fmt_exam(x, esc, now) for x in exams)
+    return t("🎓 <b>考试安排</b>\n", "🎓 <b>Exams</b>\n") + "\n".join(fmt_exam(x, esc, now) for x in exams)

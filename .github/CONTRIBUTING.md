@@ -24,7 +24,8 @@ Python 3.11, 3.12 and 3.13.
 - Python code lives in `src/`, one module per source (`ontrack.py`, `portal.py`, `codes.py`, …);
   `monitor.py` runs the checks and `bot.py` answers commands.
 - Add or update a test in `tests/` for every behaviour change.
-- Telegram messages are currently Simplified Chinese; keep new messages consistent, or help with i18n.
+- Every Telegram message exists in both languages: write it as `t("中文", "English")` (from `src/i18n.py`, imported
+  as `tr` in the larger modules) and extend `tests/test_i18n.py`, which fails if Chinese leaks into English output.
 - If you change a script path, update `deploy/systemd/`, both READMEs and `renew/install-mac.sh`.
 
 ## Pull requests

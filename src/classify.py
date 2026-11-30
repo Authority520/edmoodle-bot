@@ -1,6 +1,6 @@
 """Tag announcements by what they are about (exam / quiz / assignment / grades / materials / changes).
 
-Tags are rendered as Telegram hashtags (#考试 …) so tapping one lists every past push with it.
+Tags are rendered as Telegram hashtags (#考试 / #exam …) so tapping one lists every past push with it.
 Urgent kinds (exam, a changed deadline/venue, a cancelled class) get a 🚨 marker when the post
 comes from staff, so they stand out from routine chatter.
 """
@@ -8,6 +8,8 @@ comes from staff, so they stand out from routine chatter.
 from __future__ import annotations
 
 import re
+
+from i18n import t
 
 # (tag, urgent, pattern) — checked in order; at most MAX_TAGS tags per post
 RULES: list[tuple[str, bool, re.Pattern]] = [
@@ -25,6 +27,8 @@ RULES: list[tuple[str, bool, re.Pattern]] = [
     ("资料", False, re.compile(r"\bslides?\b|\blecture notes?\b|\brecordings?\b|\bmaterials?\b|\bsolutions?\b|\bworksheets?\b|资料|课件|讲义|录播", re.I)),
 ]
 MAX_TAGS = 2
+EN_TAGS = {"取消": "cancelled", "变更": "change", "考试": "exam", "测验": "quiz", "成绩": "grades",
+           "作业": "assignment", "资料": "materials"}
 
 
 def tags(title: str, body: str = "") -> list[tuple[str, bool]]:
@@ -45,4 +49,4 @@ def badge(title: str, body: str = "", staff: bool = True) -> tuple[str, str]:
     if not found:
         return "", ""
     urgent = staff and any(u for _, u in found)
-    return ("🚨 " if urgent else ""), " " + " ".join(f"#{t}" for t, _ in found)
+    return ("🚨 " if urgent else ""), " " + " ".join(f"#{t(tag, EN_TAGS[tag])}" for tag, _ in found)

@@ -23,7 +23,7 @@ commands (`/due`, `/grades`, `/exams`, …).
 It runs on any small Linux server as a few systemd units. Everything is read-only: it never posts,
 submits or changes anything on Ed, Moodle, OnTrack or the portal.
 
-> **Language:** the Telegram messages are currently in Simplified Chinese. Translations are welcome.
+> **Language:** every Telegram message comes in English or Simplified Chinese — set `"language"` in the config.
 >
 > This is an independent personal project, not affiliated with Monash University. Before connecting your
 > account, check that the access pattern complies with Monash, Moodle and Ed rules, and keep polling
@@ -148,6 +148,7 @@ Ed and Moodle credentials stay inside the CLIs' own caches. Never commit any of 
 
 | Key | Default | Meaning |
 |---|---|---|
+| `language` | `zh-CN` | Language of every Telegram message: `en` (English) or `zh-CN` (Simplified Chinese) |
 | `timezone` | `Asia/Kuala_Lumpur` | Time zone for all times shown |
 | `error_alert_hours` | `6` | Repeat an error alert at most this often |
 | `preview_chars` | `700` | Length of the quoted post body (announcements get twice this) |

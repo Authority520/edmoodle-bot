@@ -40,6 +40,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import classify  # noqa: E402  (local module)
 import media  # noqa: E402
 import paths  # noqa: E402
+import i18n  # noqa: E402
+from i18n import t as tr  # noqa: E402
 
 MUTATION_WORDS = {
     "--yes", "send", "submit", "set", "mark-read", "mark-unread", "reply", "post",
@@ -53,6 +55,7 @@ ED_WEB = "https://edstem.org/{region}/courses/{course}/discussion/{thread}"
 ED_LESSON_WEB = "https://edstem.org/{region}/courses/{course}/lessons/{lesson}"
 
 DEFAULT_CONFIG: dict[str, Any] = {
+    "language": "zh-CN",  # or "en": language of every Telegram message
     "timezone": "Asia/Kuala_Lumpur",
     "error_alert_hours": 6,
     "preview_chars": 700,
@@ -97,6 +100,14 @@ def digest(value: Any) -> str:
 
 def esc(value: Any) -> str:
     return html.escape(str(value if value is not None else ""), quote=False)
+
+
+def load_config(config_path: Path) -> dict:
+    """config.json merged over DEFAULT_CONFIG; also sets the message language."""
+    user_cfg = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
+    cfg = deep_merge(DEFAULT_CONFIG, user_cfg)
+    i18n.set_language(cfg.get("language"))
+    return cfg
 
 
 def deep_merge(base: dict, override: dict) -> dict:
@@ -286,10 +297,10 @@ def check_ed(cfg: dict, state: State, tz: ZoneInfo) -> list[str]:
                 if isinstance(detail, dict):
                     body = detail.get("document") or ""
                     user = (detail.get("users") or {}).get(str(detail.get("userId")), {})
-                    author = user.get("name") or ("匿名" if detail.get("userId") in (None, 0) else "")
+                    author = user.get("name") or (tr("匿名", "Anonymous") if detail.get("userId") in (None, 0) else "")
                     role = user.get("courseRole")
                     if author and role and role not in ("student",):
-                        author += f"（{role}）"
+                        author += tr(f"（{role}）", f" ({role})")
             except Exception as exc:  # the title alone is still worth sending
                 print(f"WARN thread {t['id']} detail: {exc}", file=sys.stderr)
             meta = " · ".join(x for x in (author, cat) if x)
@@ -310,8 +321,9 @@ def check_ed(cfg: dict, state: State, tz: ZoneInfo) -> list[str]:
                        for l in lessons if "id" in l]
             for l in diff_new(state, f"ed:lessons:{uid}", records):
                 url = ED_LESSON_WEB.format(region=region, course=uid, lesson=l["id"])
-                due = f"  ⏰ 截止 {fmt_time(l.get('dueAt'), tz)}" if l.get("dueAt") else ""
-                lines.append(f'📘 <b>[Ed {esc(code)}]</b> 新 Lesson：<a href="{url}">{esc(l.get("title"))}</a>{due}')
+                due = tr("  ⏰ 截止 ", "  ⏰ due ") + fmt_time(l.get("dueAt"), tz) if l.get("dueAt") else ""
+                lines.append(f'📘 <b>[Ed {esc(code)}]</b> ' + tr("新 Lesson：", "New lesson: ")
+                             + f'<a href="{url}">{esc(l.get("title"))}</a>{due}')
     return lines
 
 
@@ -390,13 +402,13 @@ def submission_status(item: dict) -> tuple[bool, str]:
     if state_ == "submitted" or text.lower().startswith("submitted"):
         return True, ""
     if state_ == "draft" or "draft" in text.lower():
-        return False, "只保存了草稿，还没点最终提交（Submit assignment）"
+        return False, tr("只保存了草稿，还没点最终提交（Submit assignment）", "Only a draft is saved: press “Submit assignment” to hand it in")
     if a.get("type") == "assign" or "submission" in text.lower():
-        return False, "还没有提交"
+        return False, tr("还没有提交", "Not submitted yet")
     if a.get("completion") in (1, 2):
         return True, ""
     if a.get("type") == "quiz":
-        return False, "还没有完成"
+        return False, tr("还没有完成", "Not completed yet")
     return False, ""
 
 
@@ -481,18 +493,19 @@ def check_materials(cfg: dict, state: State, base: str) -> list[str]:
         sections = unit_sections(uid)
         if len(fresh) > 8:  # a whole section unhid at once: summarise
             weeks = sorted({w for w in (week_of(sections.get(section_of.get(str(a["id"])))) for a in fresh) if w})
-            lines.append(f'📎 <b>[Moodle {esc(code)}]</b> {esc("、".join(weeks) + " ") if weeks else ""}新增 {len(fresh)} 项内容：'
-                         + "、".join(esc(a["name"]) for a in fresh[:6]) + " …")
+            where = esc(i18n.sep().join(weeks) + " ") if weeks else ""
+            lines.append(f'📎 <b>[Moodle {esc(code)}]</b> {where}' + tr(f"新增 {len(fresh)} 项内容：", f"{len(fresh)} new items: ")
+                         + i18n.sep().join(esc(a["name"]) for a in fresh[:6]) + " …")
             continue
         for a in fresh:
             url = f"{base}/mod/{a['type']}/view.php?id={a['id']}"
             week = week_of(sections.get(section_of.get(str(a["id"]))))
             where = f"{esc(week)} · " if week else ""
-            name = a.get("name") or "未命名"
+            name = a.get("name") or tr("未命名", "Untitled")
             if RECORDING_RE.search(f"{name} {a.get('type')}") and a.get("type") not in ("assign", "quiz"):
-                lines.append(f'🎬 <b>[Moodle {esc(code)}]</b> {where}新录播：{link(name, url)}')
+                lines.append(f'🎬 <b>[Moodle {esc(code)}]</b> {where}' + tr("新录播：", "New recording: ") + link(name, url))
                 continue
-            text = f'📎 <b>[Moodle {esc(code)}]</b> {where}新内容：{link(name, url)}  <i>{esc(a.get("type"))}</i>'
+            text = f'📎 <b>[Moodle {esc(code)}]</b> {where}' + tr("新内容：", "New: ") + f'{link(name, url)}  <i>{esc(a.get("type"))}</i>'
             if cfg.get("files", True) and a.get("type") in FILE_TYPES:
                 folder = FILES_DIR / str(code) / (re.sub(r"[^\w .-]", "_", week) if week else "Other")
                 files = download_files(a["id"], folder)
@@ -542,8 +555,8 @@ def check_moodle(cfg: dict, state: State, tz: ZoneInfo) -> list[str]:
         key = str(first(d, "id", "activity_id", default=digest(d)))
         records.append((key, {k: d.get(k) for k in ("id", "activity_id", "name", "type", "unit_code", "unit_id", "due", "due_at", "url")}))
     for d in diff_new(state, "moodle:due", records):
-        lines.append(f'🗓 <b>[Moodle {esc(unit_short(d.get("unit_code")) or "")}]</b> 新任务：'
-                     f'{link(d.get("name") or "未命名", moodle_link(base, d))}  ⏰ {esc(fmt_time(due_epoch(d), tz))}')
+        lines.append(f'🗓 <b>[Moodle {esc(unit_short(d.get("unit_code")) or "")}]</b> ' + tr("新任务：", "New task: ")
+                     + f'{link(d.get("name") or tr("未命名", "Untitled"), moodle_link(base, d))}  ⏰ {esc(fmt_time(due_epoch(d), tz))}')
 
     check_submissions(cfg, state, records, now)
 
@@ -560,13 +573,17 @@ def check_moodle(cfg: dict, state: State, tz: ZoneInfo) -> list[str]:
                     for t in cfg.get("reminder_hours", []):
                         if t >= threshold:
                             state.set_flag(f"remind:{key}:{epoch}:{t}")
-                    left = f"{int(hours_left)} 小时" if hours_left >= 1 else f"{int(hours_left * 60)} 分钟"
+                    left = (tr(f"{int(hours_left)} 小时", f"{int(hours_left)} h") if hours_left >= 1
+                            else tr(f"{int(hours_left * 60)} 分钟", f"{int(hours_left * 60)} min"))
                     done, status = submission_status(d)
                     if done:
                         break  # already submitted / completed: stay quiet
                     warn = "⚠️ " if threshold <= 24 and status else "⏰ "
-                    lines.append(f'{warn}<b>[Moodle {esc(unit_short(d.get("unit_code")) or "")}]</b> 还剩 {left}：'
-                                 f'{link(d.get("name") or "未命名", moodle_link(base, d))}（{esc(fmt_time(epoch, tz))}）'
+                    when = esc(fmt_time(epoch, tz))
+                    lines.append(f'{warn}<b>[Moodle {esc(unit_short(d.get("unit_code")) or "")}]</b> '
+                                 + tr(f"还剩 {left}：", f"{left} left: ")
+                                 + link(d.get("name") or tr("未命名", "Untitled"), moodle_link(base, d))
+                                 + tr(f"（{when}）", f" ({when})")
                                  + (f"\n<b>{esc(status)}</b>" if status else ""))
                 break
 
@@ -586,7 +603,7 @@ def check_moodle(cfg: dict, state: State, tz: ZoneInfo) -> list[str]:
             url = n.get("url") or f"{base}/mod/forum/discuss.php?d={n['id']}"
             body = n.get("body") or ""
             alarm, hashtags = classify.badge(n["title"], clean_text(media.MOODLE_IMAGE_RE.sub("", body)))
-            text = (f'{alarm}📣 <b>[Moodle {esc(n.get("unit") or "")}]</b> 公告：{link(n["title"], url)}{hashtags}'
+            text = (f'{alarm}📣 <b>[Moodle {esc(n.get("unit") or "")}]</b> ' + tr("公告：", "Announcement: ") + f'{link(n["title"], url)}{hashtags}'
                     + preview(media.MOODLE_IMAGE_RE.sub("", body),
                               int(cfg.get("preview_chars", 700)) * 2, n.get("author") or ""))
             queue_post(text, media.moodle_post_images(body) if cfg.get("images", True) else [], lines)
@@ -609,7 +626,7 @@ def check_moodle(cfg: dict, state: State, tz: ZoneInfo) -> list[str]:
             graded = str(g["grade"]).strip() not in ("", "-", "–", "None")
             if not baseline and graded and (old is None or old[1].get("grade") != g["grade"]):
                 extra = " ".join(str(x) for x in (g.get("range") and f"/ {g['range']}", g.get("percentage")) if x)
-                lines.append(f'🎓 <b>[Moodle {esc(g.get("unit") or "")}]</b> 出分：{link(g["name"], g.get("url"))} → '
+                lines.append(f'🎓 <b>[Moodle {esc(g.get("unit") or "")}]</b> ' + tr("出分：", "Graded: ") + f'{link(g["name"], g.get("url"))} → '
                              f'<b>{esc(g["grade"])}</b> {esc(extra)}')
                 graded_units.add(str(g.get("unit")))
             state.put("moodle:grades", key, g)
@@ -624,8 +641,9 @@ def check_moodle(cfg: dict, state: State, tz: ZoneInfo) -> list[str]:
                 if u["unit"] in outlook:
                     lines.append(digest_mod.fmt_outlook(outlook[u["unit"]], esc))
                 elif u["mark"] is not None:
-                    lines.append(f"📊 {esc(u['unit'])} 当前 <b>{u['mark']:.1f}%</b>（{esc(u['basis'])}）"
-                                 + (f" · WAM 估算 <b>{wam:.1f}</b>" if wam is not None else ""))
+                    lines.append(f"📊 {esc(u['unit'])} " + tr(f"当前 <b>{u['mark']:.1f}%</b>（{esc(u['basis'])}）",
+                                                                f"now <b>{u['mark']:.1f}%</b> ({esc(u['basis'])})")
+                                 + (tr(" · WAM 估算 ", " · WAM estimate ") + f"<b>{wam:.1f}</b>" if wam is not None else ""))
     if cfg.get("materials", True):
         try:
             lines.extend(check_materials(cfg, state, base))
@@ -733,7 +751,7 @@ def fit_caption(text: str, limit: int = CAPTION_LIMIT) -> str:
         meta, inner = mm.group(1), mm.group(2)
     room = limit - _plain_len(head) - _plain_len(meta) - 12
     body = html.unescape(inner)
-    body = body[:max(room, 0)].rstrip() + " …（全文见链接）"
+    body = body[:max(room, 0)].rstrip() + tr(" …（全文见链接）", " … (full text at the link)")
     return f"{head}\n<blockquote expandable>{meta}{html.escape(body, quote=False)}</blockquote>"
 
 
@@ -801,7 +819,7 @@ def flush_posts(dry_run: bool) -> int:
                 continue
         except Exception as exc:
             print(f"WARN album: {exc}", file=sys.stderr)
-        telegram_send(text + ("\n<i>（图片未能加载）</i>" if urls else ""))  # never lose the text
+        telegram_send(text + (tr("\n<i>（图片未能加载）</i>", "\n<i>(images could not be loaded)</i>") if urls else ""))  # never lose the text
     return sent
 
 
@@ -840,12 +858,14 @@ def flush_files(dry_run: bool) -> int:
                 telegram_send_document(f, caption if i == 0 else f"📄 {esc(f.name)}")
                 sent += 1
             if len(small) < len(files):
-                telegram_send(fallback + f"\n<i>（{len(files) - len(small)} 个文件超过 45 MB，请到 Moodle 下载）</i>")
+                big = len(files) - len(small)
+                telegram_send(fallback + tr(f"\n<i>（{big} 个文件超过 45 MB，请到 Moodle 下载）</i>",
+                                            f"\n<i>({big} file(s) over 45 MB: download them from Moodle)</i>"))
             elif not small:
                 telegram_send(fallback)
         except Exception as exc:
             print(f"WARN document: {exc}", file=sys.stderr)
-            telegram_send(fallback + "\n<i>（文件发送失败，请到 Moodle 下载）</i>")
+            telegram_send(fallback + tr("\n<i>（文件发送失败，请到 Moodle 下载）</i>", "\n<i>(sending the file failed: download it from Moodle)</i>"))
     return sent
 
 
@@ -855,7 +875,7 @@ def send_chunks(header: str, lines: list[str], dry_run: bool) -> None:
     for line in lines:
         if len(chunk) + len(line) + 2 > 3900 and chunk.strip():  # never flush an empty header on its own
             chunks.append(chunk)
-            chunk = header + " (续)"
+            chunk = header + tr(" (续)", " (cont.)")
         chunk += "\n\n" + line
     chunks.append(chunk)
     for c in [c.strip() for c in chunks if c.strip()]:
@@ -876,13 +896,13 @@ def parse_remind(args: list[str]) -> list[int]:
     for a in args:
         m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([dh天小时]*)", a.strip().lower())
         if not m:
-            raise ValueError(f"看不懂“{a}”：用天数（如 3）或小时（如 12h）")
+            raise ValueError(tr(f"看不懂“{a}”：用天数（如 3）或小时（如 12h）", f"Can't read “{a}”: use days (e.g. 3) or hours (e.g. 12h)"))
         n = float(m.group(1)) * (1 if m.group(2) in ("h", "小时") else 24)
         if not 1 <= n <= 14 * 24:
-            raise ValueError("每个提醒要在 1 小时到 14 天之间")
+            raise ValueError(tr("每个提醒要在 1 小时到 14 天之间", "Each reminder must be between 1 hour and 14 days"))
         hours.add(int(round(n)))
     if not hours or len(hours) > 5:
-        raise ValueError("给 1 到 5 个提醒时间")
+        raise ValueError(tr("给 1 到 5 个提醒时间", "Give 1 to 5 reminder times"))
     return sorted(hours, reverse=True)
 
 
@@ -916,8 +936,7 @@ def configure_sites(cfg: dict, state: "State") -> None:
 
 
 def monitor(config_path: Path, database_path: Path, dry_run: bool = False, only: str | None = None) -> int:
-    user_cfg = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
-    cfg = deep_merge(DEFAULT_CONFIG, user_cfg)
+    cfg = load_config(config_path)
     tz = ZoneInfo(cfg["timezone"])
     state = State(database_path)
     apply_reminders(state, cfg)
@@ -958,7 +977,7 @@ def monitor(config_path: Path, database_path: Path, dry_run: bool = False, only:
             if state.flag(f"error:{name}"):
                 state.clear_flag(f"error:{name}")
                 state.commit()  # commit now: a later check's rollback must not resurrect the flag
-                alerts.append(f"✅ {name.capitalize()} 已恢复正常")
+                alerts.append(tr(f"✅ {name.capitalize()} 已恢复正常", f"✅ {name.capitalize()} is working again"))
             print(f"OK: {name}")
         except Exception as exc:
             state.db.rollback()
@@ -974,17 +993,23 @@ def monitor(config_path: Path, database_path: Path, dry_run: bool = False, only:
                     exp = _ot.refresh_expiry()
                     soon = cfg.get("ontrack", {}).get("relogin_warn_hours", 24)
                     if exp is not None and (exp - datetime.now(exp.tzinfo)) <= timedelta(hours=soon):
-                        alerts.append(f"🔐 <b>OnTrack 登录将于 {exp.astimezone(tz):%m/%d %H:%M} 过期</b>，服务器没法自己续上。"
-                                      "在 Telegram 发 /okta 更新 Okta 登录，或在服务器运行 <code>scripts/ontrack-login.sh</code>")
+                        when = f"{exp.astimezone(tz):%m/%d %H:%M}"
+                        alerts.append(tr(f"🔐 <b>OnTrack 登录将于 {when} 过期</b>，服务器没法自己续上。"
+                                         "在 Telegram 发 /okta 更新 Okta 登录，或在服务器运行 <code>scripts/ontrack-login.sh</code>",
+                                         f"🔐 <b>The OnTrack login expires {when}</b> and the server can't renew it. "
+                                         "Send /okta here, or run <code>scripts/ontrack-login.sh</code> on the server"))
                 elif type(exc).__name__ == "PortalAuthError":
-                    alerts.append("⚠️ 学生门户登录失效，考试表暂时读不到。"
-                                  "在服务器运行 <code>scripts/portal-login.sh</code> 重新连接")
+                    alerts.append(tr("⚠️ 学生门户登录失效，考试表暂时读不到。在服务器运行 <code>scripts/portal-login.sh</code> 重新连接",
+                                     "⚠️ The student-portal login has expired, so the exam timetable can't be read. "
+                                     "Run <code>scripts/portal-login.sh</code> on the server to reconnect"))
                 elif isinstance(exc, AuthFailure):
-                    hint = ("Ed token 失效：在服务器运行 <code>edstem auth login</code>" if name == "ed" else
-                            "Moodle 登录已过期：在服务器运行 <code>scripts/moodle-login.sh</code>")
+                    hint = (tr("Ed token 失效：在服务器运行 <code>edstem auth login</code>",
+                               "The Ed token stopped working: run <code>edstem auth login</code> on the server") if name == "ed" else
+                            tr("Moodle 登录已过期：在服务器运行 <code>scripts/moodle-login.sh</code>",
+                               "The Moodle login has expired: run <code>scripts/moodle-login.sh</code> on the server"))
                     alerts.append(f"⚠️ {hint}")
                 else:
-                    alerts.append(f"⚠️ {name.capitalize()} 检查失败：<code>{esc(str(exc)[:300])}</code>")
+                    alerts.append(f"⚠️ {name.capitalize()} " + tr("检查失败：", "check failed: ") + f"<code>{esc(str(exc)[:300])}</code>")
                 if len(alerts) > before:  # only a failure we told the user about earns a "recovered" note
                     pending_flags.append(f"error:{name}")
 
@@ -997,15 +1022,17 @@ def monitor(config_path: Path, database_path: Path, dry_run: bool = False, only:
     now = datetime.now(tz).strftime("%Y-%m-%d %H:%M")
     try:
         if first_run and not dry_run:
-            telegram_send(f"🤖 <b>Monash 推送已上线</b>\n已记录当前 Ed / Moodle 状态作为基线，之后有新帖子、公告、作业、出分或截止提醒会推送到这里。\n<i>{now}</i>")
+            telegram_send(tr("🤖 <b>Monash 推送已上线</b>\n已记录当前 Ed / Moodle 状态作为基线，之后有新帖子、公告、作业、出分或截止提醒会推送到这里。",
+                             "🤖 <b>Monash bot is online</b>\nThe current Ed / Moodle state is saved as a baseline; new posts, "
+                             "announcements, tasks, grades and deadline reminders will show up here.") + f"\n<i>{now}</i>")
             state.set_flag("online")
             state.commit()
         if lines:
-            send_chunks(f"📚 <b>Monash 更新</b>  <i>{now}</i>", lines, dry_run)
+            send_chunks(tr("📚 <b>Monash 更新</b>", "📚 <b>Monash updates</b>") + f"  <i>{now}</i>", lines, dry_run)
         flush_posts(dry_run)
         flush_files(dry_run)
         if alerts:
-            send_chunks("🛠 <b>Monash 推送状态</b>", alerts, dry_run)
+            send_chunks(tr("🛠 <b>Monash 推送状态</b>", "🛠 <b>Monash bot status</b>"), alerts, dry_run)
         if not dry_run:
             for flag in pending_flags:
                 state.set_flag(flag)
@@ -1039,21 +1066,21 @@ def refresh_calendar(cfg: dict, state: State, tz: ZoneInfo) -> Path:
 
 def send_briefing(config_path: Path, database_path: Path, kind: str, dry_run: bool) -> int:
     import digest as digest_mod
-    user_cfg = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
-    cfg = deep_merge(DEFAULT_CONFIG, user_cfg)
+    cfg = load_config(config_path)
     tz = ZoneInfo(cfg["timezone"])
     state = State(database_path)
     notes, live_due = [], None
     try:  # fresh Moodle list so finished tasks drop out of the briefing
         live_due = as_list(run_json(["moodle", "due", "--days", "9", "--json"]))
     except Exception as exc:
-        notes.append(f"ℹ️ Moodle 暂时读取失败（{type(exc).__name__}），截止列表来自上次检查")
+        notes.append(tr(f"ℹ️ Moodle 暂时读取失败（{type(exc).__name__}），截止列表来自上次检查",
+                        f"ℹ️ Moodle could not be read just now ({type(exc).__name__}); deadlines are from the last check"))
     if kind == "daily":
         try:
             import health
             notes.append(health.login_line(health.login_status(run_json), esc))
         except Exception as exc:
-            notes.append(f"登录状态检查失败（{type(exc).__name__}）")
+            notes.append(tr(f"登录状态检查失败（{type(exc).__name__}）", f"Login check failed ({type(exc).__name__})"))
     text = digest_mod.briefing(kind, state, tz, esc, live_due, notes, cfg["moodle"].get("grade_weights") or {}, cfg["codes"])
     if dry_run:
         print(text)
@@ -1075,7 +1102,8 @@ def main() -> int:
     parser.add_argument("--calendar", action="store_true", help="rebuild the calendar feed and print its file path")
     args = parser.parse_args()
     if args.test_telegram:
-        telegram_send("✅ Monash 推送测试消息：Telegram 配置正确。")
+        load_config(args.config)
+        telegram_send(tr("✅ Monash 推送测试消息：Telegram 配置正确。", "✅ Monash bot test message: Telegram is set up correctly."))
         print("Telegram OK")
         return 0
     if args.sample:
@@ -1083,7 +1111,7 @@ def main() -> int:
     if args.briefing:
         return send_briefing(args.config, args.database, args.briefing, args.dry_run)
     if args.calendar:
-        cfg = deep_merge(DEFAULT_CONFIG, json.loads(args.config.read_text(encoding="utf-8")) if args.config.exists() else {})
+        cfg = load_config(args.config)
         print(refresh_calendar(cfg, State(args.database), ZoneInfo(cfg["timezone"])))
         return 0
     return monitor(args.config, args.database, args.dry_run, args.only)
@@ -1091,8 +1119,7 @@ def main() -> int:
 
 def send_sample(config_path: Path) -> int:
     """Render the newest Ed thread and Moodle announcement exactly like real pushes."""
-    user_cfg = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
-    cfg = deep_merge(DEFAULT_CONFIG, user_cfg)
+    cfg = load_config(config_path)
     tz = ZoneInfo(cfg["timezone"])
     with tempfile.TemporaryDirectory() as tmp:
         state = State(Path(tmp) / "sample.sqlite3")
@@ -1119,7 +1146,8 @@ def send_sample(config_path: Path) -> int:
                 lines.extend(l for l in check_moodle(md, state, tz) if l.startswith("📣"))
             finally:
                 globals()["run_json"] = original
-    send_chunks("🧪 <b>推送格式示例</b>（最新一条，已推送过的不会重复）", lines or ["没有可示例的内容"], False)
+    send_chunks(tr("🧪 <b>推送格式示例</b>（最新一条，已推送过的不会重复）", "🧪 <b>Format sample</b> (the newest item; it won't be pushed again)"),
+                lines or [tr("没有可示例的内容", "Nothing to show")], False)
     print(f"sample sent: {len(lines)} item(s)")
     return 0
 
