@@ -1,0 +1,17 @@
+[Unit]
+Description=Monash %i briefing to Telegram
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/monash-monitor/app
+Environment=HOME=/home/ubuntu
+ExecStart=/bin/bash /home/ubuntu/monash-monitor/app/run-once.sh --briefing %i
+TimeoutStartSec=300
+Nice=10
+MemoryMax=400M
+NoNewPrivileges=true
+PrivateTmp=true

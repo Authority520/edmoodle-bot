@@ -1,0 +1,10 @@
+[Unit]
+Description=Monash daily briefing at 07:30 (edit the time zone to yours)
+
+[Timer]
+OnCalendar=*-*-* 07:30:00 Asia/Kuala_Lumpur
+Persistent=false
+Unit=monash-briefing@daily.service
+
+[Install]
+WantedBy=timers.target

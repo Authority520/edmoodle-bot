@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Owner-only Telegram command bot for the Monash monitor.
+
+Long-polls getUpdates and answers a few read-only commands. Messages from any
+chat other than the configured private chat (TELEGRAM_CHAT_ID, and the username
+in TELEGRAM_ALLOWED_USERNAME when set) are ignored without a reply. Nothing here
+changes Moodle, Ed or OnTrack.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import sys
+import time
+import traceback
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import monitor  # noqa: E402
+import digest  # noqa: E402
+import health  # noqa: E402
+import paths  # noqa: E402
+
+CONFIG = paths.CONFIG
+DATABASE = paths.DATABASE
+
+COMMANDS = [
+    ("today", "今天和 48 小时内的截止"),
+    ("week", "未来 7 天概览"),
+    ("due", "接下来的截止日期"),
+    ("grades", "成绩、WAM 估算和离及格还差多少"),
+    ("exams", "考试时间、地点和倒计时"),
+    ("ontrack", "OnTrack 任务进度"),
+    ("remind", "设置截止前几天提醒，如 /remind 3 1"),
+    ("okta", "更新 Okta 登录（用于 OnTrack 自动续期）"),
+    ("status", "登录和服务器状态"),
+    ("help", "指令列表"),
+]
+
+
+def api(method: str, params: dict | None = None, timeout: int = 70) -> dict:
+    token = os.environ["TELEGRAM_BOT_TOKEN"]
+    data = urllib.parse.urlencode(params or {}).encode()
+    req = urllib.request.Request(f"https://api.telegram.org/bot{token}/{method}", data=data)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode())
+
+
+def load():
+    cfg = monitor.deep_merge(monitor.DEFAULT_CONFIG,
+                             json.loads(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {})
+    tz = ZoneInfo(cfg["timezone"])
+    return cfg, tz, monitor.State(DATABASE)
+
+
+def cmd_today(cfg, tz, state):
+    return digest.briefing("daily", state, tz, monitor.esc, None, None, cfg["moodle"].get("grade_weights") or {})
+
+
+def cmd_week(cfg, tz, state):
+    text = digest.briefing("weekly", state, tz, monitor.esc, None, None, cfg["moodle"].get("grade_weights") or {})
+    return text.replace("下周概览", "未来 7 天", 1)
+
+
+def cmd_due(cfg, tz, state):
+    now = datetime.now(tz)
+    open_flag = state.flag("moodle:due_open")
+    items = [d for d in digest.deadlines(state, tz) if now - timedelta(days=1) <= d["when"] <= now + timedelta(days=14)]
+    text = digest.task_block(items, now, monitor.esc, "⏰ <b>未来两周的截止</b>", "近期没有截止 ✨", limit=15)
+    note = "" if open_flag else "\n<i>（完成状态要等下一次检查后才准确）</i>"
+    return text + note
+
+
+def cmd_grades(cfg, tz, state):
+    return digest.grade_block(state, cfg["moodle"].get("grade_weights") or {}, monitor.esc) or "🎓 还没有出分的项目"
+
+
+def cmd_ontrack(cfg, tz, state):
+    import ontrack
+    return ontrack.summary(state, monitor.esc, datetime.now(tz).date())
+
+
+def cmd_exams(cfg, tz, state):
+    import portal
+    return portal.summary(state, tz, monitor.esc)
+
+
+def cmd_status(cfg, tz, state):
+    login = health.login_line(health.login_status(monitor.run_json), monitor.esc)
+    server = "\n".join(f"{'✅' if ok else '⚠️'} {monitor.esc(text)}" for _, text, ok in health.server_status(cfg["health"]))
+    last = state.db.execute("SELECT MAX(at) FROM flags").fetchone()[0]
+    return f"{login}\n\n🖥 <b>服务器</b>\n{server}" + (
+        f"\n\n<i>最近一次检查：{datetime.fromtimestamp(last, tz):%m/%d %H:%M}</i>" if last else "")
+
+
+def fmt_hours(hours: list[int]) -> str:
+    return "、".join(f"{h // 24} 天" if h % 24 == 0 else f"{h} 小时" for h in hours)
+
+
+def cmd_remind(cfg, tz, state, args=()):
+    args = [a for a in args if a]
+    if args and args[0].lower() in ("reset", "默认", "重置"):
+        state.clear_flag(monitor.REMIND_FLAG)
+        state.commit()
+        return f"⏰ 已恢复默认：截止前 {fmt_hours(monitor.reminder_hours(state, cfg))} 提醒"
+    if args:
+        try:
+            hours = monitor.parse_remind(args)
+        except ValueError as exc:
+            return f"⚠️ {monitor.esc(exc)}"
+        state.set_flag(monitor.REMIND_FLAG, json.dumps(hours))
+        state.commit()
+        return (f"⏰ 好的，以后在截止前 <b>{fmt_hours(hours)}</b> 提醒（Moodle 作业和 OnTrack 任务）。\n"
+                "<i>已提交的作业不会再提醒；恢复默认发 /remind reset</i>")
+    return (f"⏰ 现在会在截止前 <b>{fmt_hours(monitor.reminder_hours(state, cfg))}</b> 提醒。\n"
+            "改成别的：<code>/remind 7 3 1</code>（天）或 <code>/remind 2 12h</code>（12h = 12 小时），最多 5 个；"
+            "恢复默认：<code>/remind reset</code>")
+
+
+OKTA_HOWTO = ("🔐 <b>更新 Okta 登录</b>（服务器用它自动续 OnTrack 登录）\n"
+              "1. 电脑 Chrome 打开 <code>monashuni.okta.com</code> 并登录\n"
+              "2. 按 Cmd+Option+I → Network → 刷新页面 → 点第一条请求\n"
+              "3. 在 Request Headers 里复制整个 <code>cookie</code> 的值\n"
+              "4. 发给我：<code>/okta 粘贴的内容</code>\n"
+              "<i>我收到后会立刻删掉那条消息。登录后别点退出，否则服务器这份也会失效。"
+              "Okta 会话到期本身不影响已续好的 OnTrack 登录。</i>")
+
+
+def okta_cookie_from(text: str) -> str:
+    """The cookie header pasted after /okta, tolerating quotes, a 'cookie:' label and line breaks."""
+    parts = text.split(None, 1)
+    raw = parts[1] if len(parts) > 1 else ""
+    raw = re.sub(r"\s*\n\s*", " ", raw).strip().strip("'\"")
+    if raw.lower().startswith("cookie:"):
+        raw = raw[7:].strip()
+    return raw
+
+
+def cmd_okta(cfg, tz, cookie: str) -> str:
+    import ontrack
+    if cookie.count("=") < 2 or len(cookie) < 40:
+        return OKTA_HOWTO
+    info = ontrack.okta_session(cookie)
+    if not info:
+        return ("⚠️ 这份 Okta 登录无效或已经退出，服务器上原来的没有改动。\n"
+                "请确认是在<b>已登录</b>的 monashuni.okta.com 页面复制的整段 cookie。")
+    target = ontrack.OKTA_COOKIE
+    if target.exists():
+        shutil.copy2(target, target.with_name("okta.cookie.prev"))
+    ontrack._write_secret(target, cookie + "\n")
+    try:
+        until = datetime.fromisoformat(str(info.get("expiresAt")).replace("Z", "+00:00")).astimezone(tz)
+        lines = [f"✅ Okta 登录已更新（这份 Okta 会话到 {until:%m/%d %H:%M} 过期）"]
+    except ValueError:
+        lines = ["✅ Okta 登录已更新"]
+    try:
+        ontrack.renew_from_okta()
+        ontrack.access_token(force=True)
+        ontrack.api_get("projects")
+        exp = ontrack.refresh_expiry()
+        lines.append("✓ OnTrack 已续期" + (f"，标注有效到 {exp.astimezone(tz):%m/%d}" if exp else ""))
+    except Exception as exc:
+        lines.append(f"⚠️ OnTrack 续期失败：{monitor.esc(str(exc)[:120])}")
+    return "\n".join(lines)
+
+
+HELP_GROUPS = [("📅 日程", ["today", "week", "due"]),
+               ("🎓 学业", ["grades", "exams", "ontrack", "remind"]), ("⚙️ 系统", ["status", "okta", "help"])]
+
+
+def cmd_help(cfg, tz, state):
+    desc = dict(COMMANDS)
+    out = ["🤖 <b>指令</b>"]
+    for title, names in HELP_GROUPS:
+        out.append(f"\n<b>{title}</b>")
+        out += [f"/{n} — {desc[n]}" for n in names if n in desc]
+    return "\n".join(out)
+
+
+HANDLERS = {"today": cmd_today, "week": cmd_week, "due": cmd_due, "grades": cmd_grades,
+            "ontrack": cmd_ontrack, "remind": cmd_remind, "exams": cmd_exams, "status": cmd_status,
+            "help": cmd_help, "start": cmd_help}
+
+
+def split_message(text: str, limit: int = 3900) -> list[str]:
+    """Telegram caps a message at 4096 chars: cut on line breaks (tags stay within a line), never send empty parts."""
+    parts, cur = [], ""
+    units, buf = [], None  # a <blockquote>…</blockquote> stays in one message (a cut breaks the markup)
+    for line in text.split("\n"):
+        if buf is not None:
+            buf.append(line)
+            if "</blockquote>" in line:
+                units.append("\n".join(buf)); buf = None
+        elif line.startswith("<blockquote") and "</blockquote>" not in line:
+            buf = [line]
+        else:
+            units.append(line)
+    if buf is not None:
+        units.append("\n".join(buf))
+    for line in units:
+        while len(line) > limit:  # a single overlong line: hard cut
+            if cur:
+                parts.append(cur)
+                cur = ""
+            parts.append(line[:limit])
+            line = line[limit:]
+        if cur and len(cur) + 1 + len(line) > limit:
+            parts.append(cur)
+            cur = line
+        else:
+            cur = f"{cur}\n{line}" if cur else line
+    parts.append(cur)
+    return [p for p in parts if p.strip()] or ["（没有内容）"]
+
+
+def is_owner(msg: dict) -> bool:
+    chat = msg.get("chat") or {}
+    sender = msg.get("from") or {}
+    return (str(chat.get("id")) == os.environ.get("TELEGRAM_CHAT_ID")
+            and chat.get("type") == "private"
+            and str(sender.get("id")) == os.environ.get("TELEGRAM_CHAT_ID")  # private chat id == user id
+            and (not monitor.ALLOWED_TELEGRAM_USERNAME
+                 or str(sender.get("username") or "").lower() == monitor.ALLOWED_TELEGRAM_USERNAME))
+
+
+def main() -> int:
+    monitor.verify_recipient()  # refuse to run against anyone but the owner chat
+    api("setMyCommands", {"commands": json.dumps([{"command": c, "description": d} for c, d in COMMANDS])})
+    # drop anything that queued up while the bot was offline
+    pending = api("getUpdates", {"offset": -1, "timeout": 0}).get("result") or []
+    offset = pending[-1]["update_id"] + 1 if pending else None
+    print("bot started", flush=True)
+    while True:
+        try:
+            res = api("getUpdates", {"timeout": 50, "allowed_updates": json.dumps(["message"]),
+                                     **({"offset": offset} if offset else {})})
+        except Exception as exc:
+            print(f"poll error: {type(exc).__name__}", file=sys.stderr, flush=True)
+            time.sleep(10)
+            continue
+        for upd in res.get("result") or []:
+            offset = upd["update_id"] + 1
+            msg = upd.get("message") or {}
+            text = str(msg.get("text") or "").strip()
+            if not text.startswith("/") or not is_owner(msg):
+                continue  # silently ignore everyone else and non-commands
+            parts = text[1:].split()
+            name, args = parts[0].split("@")[0].lower(), parts[1:]
+            if name == "okta":
+                cookie = okta_cookie_from(text)
+                if cookie:  # a login secret: take it out of the chat history right away
+                    try:
+                        api("deleteMessage", {"chat_id": msg["chat"]["id"], "message_id": msg["message_id"]})
+                        deleted = True
+                    except Exception:
+                        deleted = False
+                try:
+                    cfg, tz, state = load()
+                    state.db.close()
+                    reply = cmd_okta(cfg, tz, cookie)
+                except Exception as exc:
+                    print(f"okta error: {type(exc).__name__}", file=sys.stderr, flush=True)
+                    reply = f"⚠️ 更新 Okta 登录时出错：<code>{monitor.esc(type(exc).__name__)}</code>"
+                if cookie and not deleted:
+                    reply += "\n⚠️ 没能自动删除你发的那条消息，请手动删掉"
+                try:
+                    monitor.telegram_send(reply)
+                except Exception as exc:
+                    print(f"reply error: {type(exc).__name__}", file=sys.stderr, flush=True)
+                continue
+            handler = HANDLERS.get(name)
+            if not handler:
+                monitor.telegram_send("不认识这个指令，发 /help 看看可用的指令。")
+                continue
+            try:
+                cfg, tz, state = load()
+                reply = handler(cfg, tz, state, args) if handler is cmd_remind else handler(cfg, tz, state)
+                state.db.close()
+            except Exception as exc:
+                traceback.print_exc()
+                reply = f"⚠️ 执行 /{name} 时出错：<code>{monitor.esc(str(exc)[:200])}</code>"
+            try:
+                for part in split_message(reply):
+                    monitor.telegram_send(part)
+            except Exception as exc:
+                print(f"reply error: {exc}", file=sys.stderr, flush=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,199 @@
+# edmoodle-bot
+
+A small, self-hosted Telegram bot for Monash students. It watches **Ed**, **Moodle**, **OnTrack** and the
+**student portal exam timetable**, pushes what's new to your private Telegram chat, and answers a few
+commands (`/due`, `/grades`, `/exams`, …).
+
+It runs on any small Linux server as a few systemd units. Everything is read-only: it never posts,
+submits or changes anything on Ed, Moodle, OnTrack or the portal.
+
+> **Language:** the Telegram messages are currently in Simplified Chinese. Translations are welcome.
+>
+> This is an independent personal project, not affiliated with Monash University. Before connecting your
+> account, check that the access pattern complies with Monash, Moodle and Ed rules, and keep polling
+> conservative (the included timer runs every 10 minutes).
+
+## Features
+
+- **Ed** — new threads and announcements in every active unit (with a body preview and attached images as
+  one album), new lessons and their due dates. Staff posts about exams, changed deadlines or cancelled
+  classes are flagged 🚨 and tagged (`#考试`, `#变更`, …).
+- **Moodle** — new tasks and deadline reminders (default 72 h / 24 h / 3 h before, skipped once the
+  real submission status says it's submitted; drafts get a warning), announcements, newly released
+  grades, new course materials and lecture recordings. New files are archived on the server as
+  `files/<UNIT>/<Week N>/` and sent to Telegram as documents.
+- **Grades and WAM estimate** — per-unit mark from weighted Moodle items (weights read from names like
+  `Assignment 1 (Weight: 12%)`, plus your own `grade_weights`), what you still need on the rest to pass,
+  and a first-year WAM estimate (MPU units excluded).
+- **OnTrack** — task status changes, new tutor comments, target-date reminders, and a progress summary.
+  The OnTrack login can renew itself from a saved Okta browser session.
+- **Exams** — exam timetable from the student portal: new or changed exams, removed exams, a 7-day and
+  1-day reminder, and a countdown in the briefings.
+- **Briefings** — a daily morning briefing (deadlines in the next 48 h, exams, unfinished Ed lessons) and a
+  weekly preview (plus grades).
+- **Optional iCalendar feed** of deadlines and exams, for subscribing in any calendar app.
+- **Server health** — disk, memory, swap and TLS certificate expiry alerts.
+- **Owner only** — the bot only ever sends to, and only answers, one private chat.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `/today` | Today's briefing: deadlines in the next 48 h, exams, unfinished Ed lessons |
+| `/week` | The next 7 days, plus grades |
+| `/due` | Deadlines in the next two weeks, finished ones folded away |
+| `/grades` | Marks per unit, WAM estimate, what you need to pass |
+| `/exams` | Exam times, places and countdown |
+| `/ontrack` | OnTrack task progress |
+| `/remind 7 3 1` | Remind N days before deadlines (`12h` = hours; `/remind reset` for the default) |
+| `/okta <cookie>` | Save an Okta session so OnTrack can renew itself (the message is deleted right away) |
+| `/status` | Login status and server health |
+| `/help` | Command list |
+
+## Requirements
+
+- Linux with systemd (tested on Ubuntu LTS), Python 3.11+ (standard library only).
+- Node.js 22.13+ for the two CLIs below.
+- [**edstem-cli**](https://github.com/bunizao/edstem-cli) — `npm install -g edstem-cli`, then `edstem auth login`.
+- [**moodle-cli**](https://github.com/bunizao/moodle-cli) — `npm install -g moodle-cli`, then
+  `moodle auth login` (or `moodle-login.sh` on a server without a browser, see below).
+- A Telegram bot from [@BotFather](https://t.me/BotFather).
+
+OnTrack and the student portal are optional and talk to their web APIs directly — no extra tools.
+
+## Install
+
+The code expects one directory, `$MONASH_MONITOR_HOME` (default `~/monash-monitor`):
+
+```
+~/monash-monitor/
+  app/       this repository
+  config/    config.json
+  data/      state.sqlite3 (created on first run)
+  secrets/   telegram.env, ontrack.env, okta.cookie, portal.json, calendar.token, keyring/  (mode 0600)
+  files/     archived Moodle files
+```
+
+```bash
+mkdir -p ~/monash-monitor/{config,data,secrets} && chmod 700 ~/monash-monitor/secrets
+git clone https://github.com/Authority520/edmoodle-bot ~/monash-monitor/app
+cp ~/monash-monitor/app/config.example.json ~/monash-monitor/config/config.json
+```
+
+1. **Ed** — `edstem auth login`.
+2. **Moodle** — `moodle auth login`. On a headless server use `~/monash-monitor/app/moodle-login.sh` and paste
+   the `MoodleSession` cookie from your browser. `bin/secret-tool` is a small file-backed stand-in for
+   libsecret so moodle-cli can cache its session on a server without a keyring (it is put on the PATH by
+   `env.sh`).
+3. **Telegram** — run `~/monash-monitor/app/setup-telegram.sh`: paste the bot token, send your bot any message,
+   and it writes `secrets/telegram.env` and sends a test message. (Or copy `telegram.env.example` there by hand.)
+4. **OnTrack** (optional) — `ontrack-login.sh` (paste the `refresh_token` cookie), and/or `okta-login.sh` or
+   `/okta` with your `monashuni.okta.com` cookie so the OnTrack login renews itself.
+5. **Exams** (optional) — `portal-login.sh`; the steps are in the comment at the top of the script.
+6. **First run** — `~/monash-monitor/app/run-once.sh`. The first run only records a baseline (and sends one
+   "online" message), so you aren't flooded with old posts. `run-once.sh --dry-run` prints instead of sending.
+
+### Secrets
+
+| Variable | Where | Meaning |
+|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | `secrets/telegram.env` | Bot token from @BotFather |
+| `TELEGRAM_CHAT_ID` | `secrets/telegram.env` | Your private chat id with the bot; nothing is sent anywhere else |
+| `TELEGRAM_ALLOWED_USERNAME` | `secrets/telegram.env` | Optional: your Telegram username (no `@`) as an extra lock |
+| `MONASH_MONITOR_HOME` | environment | Optional: base directory instead of `~/monash-monitor` |
+
+Ed and Moodle credentials stay inside the CLIs' own caches. Never commit any of these files.
+
+## Configuration
+
+`config/config.json` is merged over the defaults in `monitor.py`, so you only need the keys you change.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `timezone` | `Asia/Kuala_Lumpur` | Time zone for all times shown |
+| `error_alert_hours` | `6` | Repeat an error alert at most this often |
+| `preview_chars` | `700` | Length of the quoted post body (announcements get twice this) |
+| **`ed`** | | |
+| `ed.enabled` | `true` | Watch Ed |
+| `ed.region` | `au` | Ed region used in links |
+| `ed.units` | `"auto"` | `"auto"` = every active unit, or a list of course ids / unit-code prefixes |
+| `ed.threads_limit` | `30` | Newest threads read per unit per run |
+| `ed.lessons` | `true` | Watch lessons and their due dates |
+| `ed.images` | `true` | Send images in posts as an album |
+| **`moodle`** | | |
+| `moodle.enabled` | `true` | Watch Moodle |
+| `moodle.base_url` | `https://learning.monash.edu` | Your Moodle site (the session cookie is only sent to this host) |
+| `moodle.due_days` | `30` | How far ahead to read deadlines |
+| `moodle.reminder_hours` | `[72, 24, 3]` | Reminders before a deadline (`/remind` overrides this) |
+| `moodle.news` | `true` | Announcements |
+| `moodle.grades` | `true` | Newly released grades |
+| `moodle.grade_weights` | `{}` | Extra weights by name fragment, e.g. `{"ABC1001": {"pre-reading quiz": 10}}` — a group of items that share 10% |
+| `moodle.materials` | `true` | New activities / resources / recordings on unit pages |
+| `moodle.materials_minutes` | `30` | Check unit pages at most this often |
+| `moodle.files` | `true` | Download new files and send them as Telegram documents (≤ 45 MB) |
+| `moodle.submission_hours` | `72` | Read the real submission status of tasks due within this window |
+| `moodle.images` | `true` | Send images in announcements as an album |
+| `moodle.keepalive` | `true` | Keep the Moodle session alive each run |
+| **`ontrack`** | | |
+| `ontrack.enabled` | `true` | Watch OnTrack (silent until you sign in) |
+| `ontrack.reminder_hours` | `[72, 24]` | Reminders before a task's target date |
+| `ontrack.relogin_warn_hours` | `24` | Warn this long before the OnTrack login expires when nothing can renew it |
+| **`exams`** | | |
+| `exams.enabled` | `true` | Watch the exam timetable (silent until you connect the portal) |
+| `exams.minutes` | `60` | Check at most this often |
+| `exams.exam_reminder_hours` | `[168, 24]` | Reminders before each exam |
+| **`calendar`** | | |
+| `calendar.enabled` | `false` | Write an `.ics` feed of deadlines and exams |
+| `calendar.dir` | `/var/www/monash-cal` | Where to write it; the file name is a random secret (`secrets/calendar.token`). See `systemd/monash-cal.nginx.conf` |
+| **`health`** | | |
+| `health.enabled` | `true` | Server health alerts |
+| `health.domains` | `[]` | Domains whose TLS certificates to watch |
+| `health.cert_days` | `14` | Alert when a certificate has fewer days left |
+| `health.disk_pct` | `85` | Alert above this disk use |
+| `health.mem_mb` | `200` | Alert below this much available memory |
+| `health.swap_pct` | `70` | Alert above this swap use |
+| `health.repeat_hours` | `12` | Repeat a health alert at most this often |
+
+## Deploy with systemd
+
+The units in `systemd/` assume user `ubuntu` and `/home/ubuntu/monash-monitor`; edit `User`, `Group`,
+`HOME` and the paths if yours differ, and the time zone in the two briefing timers.
+
+| Unit | What it does |
+|---|---|
+| `monash-monitor.service` + `.timer` | One check every 10 minutes |
+| `monash-bot.service` | The command bot (long-polling, always on) |
+| `monash-briefing@.service` + `monash-briefing-daily.timer` | Daily briefing at 07:30 |
+| `monash-briefing-weekly.timer` | Weekly preview on Sunday 20:00 |
+
+```bash
+sudo cp ~/monash-monitor/app/systemd/*.service ~/monash-monitor/app/systemd/*.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now monash-monitor.timer monash-bot.service monash-briefing-daily.timer monash-briefing-weekly.timer
+journalctl -u monash-monitor.service -n 50
+```
+
+Other useful runs: `run-once.sh --only moodle`, `run-once.sh --briefing daily --dry-run`,
+`run-once.sh --sample` (send the newest Ed thread and Moodle notice as a format sample),
+`run-once.sh --calendar`.
+
+## Safety model
+
+- Only `moodle` and `edstem` commands run, every one must ask for `--json`, and known mutation verbs
+  (`submit`, `post`, `reply`, `delete`, `--yes`, …) are rejected before anything runs.
+- OnTrack is read through an allow-list of GET paths; the portal only reads the exam events.
+- Before sending, the bot checks with Telegram that `TELEGRAM_CHAT_ID` is a private chat (and, if set, owned
+  by `TELEGRAM_ALLOWED_USERNAME`). Commands from anyone else are ignored silently.
+- Secrets are written with mode 0600 and never logged; Telegram errors never print the token URL.
+
+## Tests
+
+```bash
+python3 -m unittest discover -p 'test_*.py'
+```
+
+The tests use fake CLI output and need no network or accounts.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

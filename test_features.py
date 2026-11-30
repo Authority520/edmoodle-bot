@@ -1,0 +1,221 @@
+import os, tempfile, time, unittest
+from pathlib import Path
+from unittest.mock import patch
+import monitor, health, digest
+
+os.environ.setdefault("TELEGRAM_CHAT_ID", "123456789")
+import bot
+
+
+class Submission(unittest.TestCase):
+    def check(self, item):
+        with patch.object(monitor, "run_json", lambda c, timeout_seconds=90: {"item": item}):
+            return monitor.submission_status({"activity_id": 1})
+
+    def test_variants(self):
+        self.assertEqual(self.check({"type": "assign", "submission_status": "No submissions have been made yet"}),
+                         (False, "还没有提交"))
+        self.assertIn("草稿", self.check({"type": "assign", "submission_state": "draft", "submission_status": "Draft (not submitted)"})[1])
+        self.assertEqual(self.check({"type": "assign", "submission_status": "Submitted for grading"}), (True, ""))
+        self.assertEqual(self.check({"type": "quiz", "completion": 1}), (True, ""))
+        self.assertEqual(self.check({"type": "quiz", "completion": 0}), (False, "还没有完成"))
+
+    def test_reminder_skips_done_and_warns_open(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = monitor.State(Path(d) / "s.db")
+            due = [{"id": 1, "activity_id": 11, "name": "Quiz A", "type": "quiz", "unit_code": "ABC1003 - x", "due_at": int(time.time()) + 5 * 3600},
+                   {"id": 2, "activity_id": 22, "name": "A1", "type": "assign", "unit_code": "ABC1003 - x", "due_at": int(time.time()) + 5 * 3600}]
+            def rj(cmd, timeout_seconds=120):
+                j = " ".join(cmd)
+                if j.startswith("moodle due"): return {"due": due}
+                if "activities show 11" in j: return {"item": {"type": "quiz", "completion": 1}}
+                if "activities show 22" in j: return {"item": {"type": "assign", "submission_state": "draft", "submission_status": "Draft (not submitted)"}}
+                return []
+            with patch.object(monitor, "run_json", rj):
+                cfg = {"keepalive": False, "news": False, "grades": False, "materials": False}
+                monitor.check_moodle(cfg, st, monitor.ZoneInfo("Asia/Kuala_Lumpur"))  # baseline
+                for k in list(st.db.execute("select name from flags where name like 'remind:%'")):
+                    st.clear_flag(k[0])
+                lines = monitor.check_moodle(cfg, st, monitor.ZoneInfo("Asia/Kuala_Lumpur"))
+            text = "\n".join(lines)
+            self.assertNotIn("Quiz A", text)
+            self.assertIn("A1", text); self.assertIn("草稿", text); self.assertIn("⚠️", text)
+
+
+class Materials(unittest.TestCase):
+    def test_new_material_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = monitor.State(Path(d) / "s.db")
+            acts = [{"id": 1, "name": "Announcements", "type": "forum"}, {"id": 2, "name": "Week 1 slides", "type": "resource"}]
+            def rj(cmd, timeout_seconds=120):
+                if cmd[:2] == ["moodle", "units"]: return [{"id": 2003, "code": "ABC1003 - October"}]
+                return acts
+            with patch.object(monitor, "run_json", rj):
+                self.assertEqual(monitor.check_materials({"materials_minutes": 0, "files": False}, st, "https://m"), [])
+                acts.append({"id": 3, "name": "Week 2 <slides>", "type": "resource"})
+                acts.append({"id": 4, "name": "New forum", "type": "forum"})
+                lines = monitor.check_materials({"materials_minutes": 0, "files": False}, st, "https://m")
+            self.assertEqual(len(lines), 1)
+            self.assertIn("Week 2 &lt;slides&gt;", lines[0]); self.assertIn("/mod/resource/view.php?id=3", lines[0])
+
+
+class Health(unittest.TestCase):
+    def test_alert_then_recover(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = monitor.State(Path(d) / "s.db")
+            with patch.object(health, "server_status", lambda cfg: [("disk", "硬盘已用 91%", False)]):
+                self.assertEqual(len(health.check_server({}, st, monitor.esc)), 1)
+                self.assertEqual(health.check_server({}, st, monitor.esc), [])  # throttled
+            with patch.object(health, "server_status", lambda cfg: [("disk", "硬盘已用 50%", True)]):
+                self.assertIn("已恢复", health.check_server({}, st, monitor.esc)[0])
+
+    def test_login_line(self):
+        line = health.login_line([("Moodle", True, "剩 3 小时"), ("学生门户", False, "已过期"), ("Ed", True, "")], monitor.esc)
+        self.assertIn("portal-login.sh", line); self.assertNotIn("moodle-login.sh", line)
+
+
+class Bot(unittest.TestCase):
+    def test_owner_only(self):
+        ok = {"chat": {"id": 123456789, "type": "private"}, "from": {"id": 123456789, "username": "Owner_Name"}}
+        with patch.dict(os.environ, {"TELEGRAM_CHAT_ID": "123456789"}):
+            with patch.object(monitor, "ALLOWED_TELEGRAM_USERNAME", ""):  # chat id only
+                self.assertTrue(bot.is_owner(ok))
+                self.assertTrue(bot.is_owner({**ok, "from": {"id": 123456789, "username": "renamed"}}))
+                self.assertFalse(bot.is_owner({**ok, "from": {"id": 5, "username": "Owner_Name"}}))
+            with patch.object(monitor, "ALLOWED_TELEGRAM_USERNAME", "owner_name"):  # plus username lock
+                self.assertTrue(bot.is_owner(ok))
+                self.assertFalse(bot.is_owner({**ok, "from": {"id": 123456789, "username": "someone"}}))
+                self.assertFalse(bot.is_owner({**ok, "chat": {"id": 5, "type": "private"}}))
+                self.assertFalse(bot.is_owner({**ok, "chat": {"id": 123456789, "type": "group"}}))
+
+    def test_commands_render(self):
+        import test_digest
+        with tempfile.TemporaryDirectory() as d:
+            st = test_digest.make_state(d)
+            cfg = monitor.deep_merge(monitor.DEFAULT_CONFIG, {})
+            tz = test_digest.TZ
+            for name in ("today", "week", "due", "grades", "exams", "ontrack", "help"):
+                out = bot.HANDLERS[name](cfg, tz, st)
+                self.assertTrue(out and isinstance(out, str), name)
+            self.assertIn("Quiz", bot.cmd_due(cfg, tz, st))
+            for gone in ("code", "att", "attweek"):
+                self.assertNotIn(gone, bot.HANDLERS)
+            self.assertNotIn("签到", bot.cmd_help(cfg, tz, st))
+
+
+class AutoWeights(unittest.TestCase):
+    def test_weight_in_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = monitor.State(Path(d) / "s.db")
+            st.put("moodle:grades", "a", {"unit": "ABC1003", "name": "Week 1 Pre-reading Quiz", "grade": "10", "range": "0–10"})
+            st.put("moodle:grades", "b", {"unit": "ABC1003", "name": "Assessment 1 (Weight: 20%)", "grade": "6", "range": "0–10"})
+            units, _ = digest.grade_summary(st, {})
+            self.assertAlmostEqual(units[0]["mark"], 60.0); self.assertIn("20%", units[0]["basis"])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class Images(unittest.TestCase):
+    def test_ed_and_moodle_images_queued_and_sent(self):
+        import media
+        with tempfile.TemporaryDirectory() as d:
+            st = monitor.State(Path(d) / "s.db")
+            threads = [{"id": 1, "number": 1, "title": "old", "type": "post", "courseId": 1004}]
+            news = {"news": []}
+            def rj(cmd, timeout_seconds=120):
+                j = " ".join(cmd)
+                if j.startswith("edstem units"): return [{"id": 1004, "code": "ABC1004 - Oct", "status": "active"}]
+                if "threads list" in j: return threads
+                if "threads show" in j: return {"document": "diagram below", "userId": 1, "users": {"1": {"name": "T", "courseRole": "admin"}},
+                                                "content": '<document><figure><image src="https://static.au.edusercontent.com/files/AAA"/></figure></document>'}
+                if "lessons" in j: return []
+                if j.startswith("moodle news"): return news
+                if j.startswith("moodle due"): return {"due": []}
+                return []
+            cfg = monitor.deep_merge(monitor.DEFAULT_CONFIG, {"calendar": {"enabled": False},
+                                                               "health": {"enabled": False}, "ontrack": {"enabled": False}, "exams": {"enabled": False}})
+            monitor.POST_QUEUE.clear()
+            with patch.object(monitor, "run_json", rj):
+                monitor.check_ed(cfg["ed"], st, monitor.ZoneInfo("Asia/Kuala_Lumpur"))
+                monitor.check_moodle({**cfg["moodle"], "keepalive": False, "grades": False, "materials": False}, st, monitor.ZoneInfo("Asia/Kuala_Lumpur"))
+                threads.insert(0, {"id": 2, "number": 9, "title": "Lab sheet", "type": "announcement", "courseId": 1004})
+                news["news"].append({"id": 5, "name": "Week 1 diagrams", "unit_code": "ABC1004 - Oct",
+                                     "post": {"message_text": "x\n[image] https://learning.monash.edu/p/a.png[image] https://learning.monash.edu/p/b.png"}})
+                monitor.check_ed(cfg["ed"], st, monitor.ZoneInfo("Asia/Kuala_Lumpur"))
+                lines = monitor.check_moodle({**cfg["moodle"], "keepalive": False, "grades": False, "materials": False}, st, monitor.ZoneInfo("Asia/Kuala_Lumpur"))
+            self.assertEqual(lines, [])  # both posts carry images → each goes out as its own album
+            self.assertEqual([u for _, us in monitor.POST_QUEUE for u in us], ["https://static.au.edusercontent.com/files/AAA",
+                                                                                "https://learning.monash.edu/p/a.png", "https://learning.monash.edu/p/b.png"])
+            self.assertNotIn("[图片]", monitor.POST_QUEUE[1][0]); self.assertNotIn("learning.monash.edu/p/", monitor.POST_QUEUE[1][0])
+            sent = []
+            with patch.object(media, "fetch_image", lambda u: b"png"), \
+                 patch.object(monitor, "telegram_send_post", lambda imgs, text: sent.append((len(imgs), text))):
+                self.assertEqual(monitor.flush_posts(False), 2)
+            self.assertEqual([n for n, _ in sent], [1, 2])  # text + both images in a single message
+            self.assertIn("Week 1 diagrams", sent[1][1]); self.assertEqual(monitor.POST_QUEUE, [])
+
+    def test_caption_fits_and_album_shape(self):
+        long = '📣 <b>[Moodle ABC1004]</b> 公告：<a href="u">T</a>\n<blockquote expandable><i>Prof</i>\n' + "a&amp;b " * 400 + "</blockquote>"
+        cap = monitor.fit_caption(long)
+        self.assertLessEqual(monitor._plain_len(cap), 1024)
+        self.assertTrue(cap.endswith("</blockquote>")); self.assertIn("<i>Prof</i>", cap); self.assertIn("全文见链接", cap)
+        self.assertEqual(monitor.fit_caption("short"), "short")
+        calls = []
+        def fake_urlopen(req, timeout=0):
+            calls.append(req); m = unittest.mock.MagicMock(); m.__enter__.return_value.read.return_value = b'{"ok":true}'; return m
+        with patch.dict(monitor.os.environ, {"TELEGRAM_BOT_TOKEN": "x", "TELEGRAM_CHAT_ID": "1"}), \
+             patch.object(monitor, "verify_recipient", lambda: None), patch("urllib.request.urlopen", fake_urlopen):
+            monitor.telegram_send_post([b"a", b"b"], "hi <b>x</b>")
+        self.assertTrue(calls[0].full_url.endswith("/sendMediaGroup"))
+        body = calls[0].data.decode(errors="ignore")
+        self.assertIn('"media": "attach://p0", "caption": "hi <b>x</b>", "parse_mode": "HTML"', body)
+        self.assertIn('name="p1"', body)
+
+
+class NoFlappingRecovery(unittest.TestCase):
+    def test_silenced_ontrack_auth_error_never_triggers_recovered(self):
+        import tempfile, json as _json
+        from pathlib import Path as _P
+        import ontrack
+        with tempfile.TemporaryDirectory() as d:
+            d = _P(d); cfg = d / "c.json"; db = d / "s.db"
+            cfg.write_text(_json.dumps({"ed": {"enabled": False}, "moodle": {"enabled": False}, "calendar": {"enabled": False},
+                                        "health": {"enabled": False}, "exams": {"enabled": False}}))
+            sent = []
+            calls = {"n": 0}
+            def flaky(*a, **k):
+                calls["n"] += 1
+                if calls["n"] % 2:
+                    raise ontrack.OnTrackAuthError("refresh_token rejected")
+                return []
+            with patch.object(ontrack, "check_ontrack", flaky), patch.object(ontrack, "refresh_expiry", lambda: None), \
+                 patch.object(monitor, "refresh_calendar", lambda *a: None), \
+                 patch.object(monitor, "telegram_send", lambda t: sent.append(t)), \
+                 patch.object(monitor, "flush_posts", lambda dry: 0):
+                st0 = monitor.State(db); st0.set_flag("online"); st0.commit()
+                for _ in range(4):
+                    monitor.monitor(cfg, db)
+            self.assertFalse(any("恢复正常" in t for t in sent), sent)
+
+
+class RecoveryNotUndoneByLaterFailure(unittest.TestCase):
+    def test_recovered_sent_once_even_if_a_later_check_fails(self):
+        import tempfile, json as _json
+        from pathlib import Path as _P
+        import ontrack, portal
+        with tempfile.TemporaryDirectory() as d:
+            d = _P(d); cfg = d / "c.json"; db = d / "s.db"
+            cfg.write_text(_json.dumps({"ed": {"enabled": False}, "moodle": {"enabled": False}, "calendar": {"enabled": False},
+                                        "health": {"enabled": False}}))
+            st0 = monitor.State(db); st0.set_flag("online"); st0.set_flag("error:exams"); st0.commit(); st0.db.close()
+            sent = []
+            def broken_ontrack(*a, **k):
+                raise ontrack.OnTrackAuthError("refresh_token rejected")
+            with patch.object(portal, "check_exams", lambda *a, **k: []), \
+                 patch.object(ontrack, "check_ontrack", broken_ontrack), patch.object(monitor, "refresh_calendar", lambda *a: None), \
+                 patch.object(monitor, "telegram_send", lambda t: sent.append(t)), patch.object(monitor, "flush_posts", lambda dry: 0):
+                for _ in range(3):
+                    monitor.monitor(cfg, db)
+            self.assertEqual(sum("Exams 已恢复正常" in t for t in sent), 1, sent)

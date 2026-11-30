@@ -1,0 +1,51 @@
+{
+  "timezone": "Asia/Kuala_Lumpur",
+  "error_alert_hours": 6,
+  "preview_chars": 700,
+  "ed": {
+    "enabled": true,
+    "region": "au",
+    "units": "auto",
+    "threads_limit": 30,
+    "lessons": true,
+    "images": true
+  },
+  "moodle": {
+    "enabled": true,
+    "base_url": "https://learning.monash.edu",
+    "due_days": 30,
+    "reminder_hours": [72, 24, 3],
+    "news": true,
+    "grades": true,
+    "grade_weights": {},
+    "materials": true,
+    "materials_minutes": 30,
+    "files": true,
+    "submission_hours": 72,
+    "images": true,
+    "keepalive": true
+  },
+  "ontrack": {
+    "enabled": true,
+    "reminder_hours": [72, 24],
+    "relogin_warn_hours": 24
+  },
+  "exams": {
+    "enabled": true,
+    "minutes": 60,
+    "exam_reminder_hours": [168, 24]
+  },
+  "calendar": {
+    "enabled": false,
+    "dir": "/var/www/monash-cal"
+  },
+  "health": {
+    "enabled": true,
+    "domains": [],
+    "cert_days": 14,
+    "disk_pct": 85,
+    "mem_mb": 200,
+    "swap_pct": 70,
+    "repeat_hours": 12
+  }
+}

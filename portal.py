@@ -1,0 +1,251 @@
+"""Monash student portal (home.student.monash): exam timetable only.
+
+Login is the portal's own Firebase session: secrets/portal.json holds
+{"apiKey", "refreshToken", "uid"} copied once from the signed-in portal tab
+(portal-login.sh). Each check exchanges the refresh token at Google's
+securetoken endpoint for a short-lived ID token (rotation is saved), then reads
+GET /api/student/userEvents and keeps only events with eventType == "exam".
+Nothing is written to the portal, and no grades, identity or class data is kept.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import paths
+
+ORIGIN = "https://home.student.monash"
+EVENTS_URL = f"{ORIGIN}/api/student/userEvents?strict=false"
+TOKEN_URL = "https://securetoken.googleapis.com/v1/token"
+SECRETS = paths.SECRETS
+CRED_FILE = SECRETS / "portal.json"
+UA = "Mozilla/5.0 (X11; Linux x86_64) monash-monitor"
+TZ_NAMES = {"kuala lumpur": "Asia/Kuala_Lumpur", "malaysia": "Asia/Kuala_Lumpur", "melbourne": "Australia/Melbourne",
+            "sydney": "Australia/Sydney", "prato": "Europe/Rome", "suzhou": "Asia/Shanghai"}
+SEAT_RE = re.compile(r"seat\s*(?:number|no\.?)?\s*:\s*([A-Za-z0-9-]+)", re.I)
+
+
+class PortalAuthError(RuntimeError):
+    pass
+
+
+class ExamsUnavailable(RuntimeError):
+    """The portal answered but has no usable exam timetable (not published yet)."""
+
+
+def credentials() -> dict | None:
+    if not CRED_FILE.exists():
+        return None
+    data = json.loads(CRED_FILE.read_text())
+    return data if all(data.get(k) for k in ("apiKey", "refreshToken", "uid")) else None
+
+
+def _save(data: dict) -> None:
+    tmp = CRED_FILE.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        json.dump({k: data[k] for k in ("apiKey", "refreshToken", "uid")}, fh)
+    os.replace(tmp, CRED_FILE)
+
+
+def _http(req: urllib.request.Request, timeout: int = 30) -> tuple[int, dict, dict]:
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read().decode() or "null"
+            return resp.status, dict(resp.headers.items()), json.loads(body)
+    except urllib.error.HTTPError as exc:
+        try:
+            payload = json.loads(exc.read().decode() or "null")
+        except Exception:
+            payload = None
+        return exc.code, {}, payload
+
+
+def id_token(cred: dict) -> str:
+    """Exchange the stored refresh token; save the rotated one before using the ID token."""
+    req = urllib.request.Request(
+        f"{TOKEN_URL}?key={urllib.parse.quote(cred['apiKey'])}", method="POST",
+        data=urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": cred["refreshToken"]}).encode(),
+        headers={"Content-Type": "application/x-www-form-urlencoded", "Origin": ORIGIN, "Referer": ORIGIN + "/",
+                 "User-Agent": UA})
+    status, _, token = _http(req)
+    if status in (400, 401, 403):
+        raise PortalAuthError("portal refresh token rejected")
+    if status != 200 or not isinstance(token, dict) or not token.get("id_token"):
+        raise RuntimeError(f"portal token exchange failed: HTTP {status}")
+    if token.get("user_id") != cred["uid"]:
+        raise PortalAuthError("portal token belongs to another account")
+    if token.get("refresh_token") and token["refresh_token"] != cred["refreshToken"]:
+        _save({**cred, "refreshToken": token["refresh_token"]})
+    return token["id_token"]
+
+
+def fetch_events(cred: dict | None = None) -> dict:
+    cred = cred or credentials()
+    if not cred:
+        raise PortalAuthError("no portal login saved")
+    req = urllib.request.Request(EVENTS_URL, headers={
+        "Authorization": f"Bearer {id_token(cred)}", "Accept": "application/json",
+        "Origin": ORIGIN, "Referer": ORIGIN + "/", "User-Agent": UA})
+    status, _, body = _http(req, timeout=45)
+    if status in (401, 403):
+        raise PortalAuthError(f"portal rejected the session (HTTP {status})")
+    if status != 200 or not isinstance(body, dict):
+        raise RuntimeError(f"portal events failed: HTTP {status}")
+    return body
+
+
+def _tz(data: dict) -> ZoneInfo:
+    loc = str(data.get("timezoneLocation") or "").strip()
+    try:
+        return ZoneInfo(loc)
+    except Exception:
+        pass
+    name = TZ_NAMES.get(loc.lower()) or ("Asia/Kuala_Lumpur" if data.get("campus") == "MA" or not loc else None)
+    return ZoneInfo(name or "Asia/Kuala_Lumpur")
+
+
+def parse_exams(body: dict) -> list[dict]:
+    """Exam events → [{id, unit, title, kind, start, end, location, seat, notes}] (ISO times, local zone)."""
+    flags = body.get("errorFlags") or {}
+    if flags.get("exams") not in (0, None) or not isinstance(body.get("events"), list):
+        raise ExamsUnavailable("exam timetable not available")
+    out, seen = [], set()
+    for e in body["events"]:
+        if not isinstance(e, dict) or e.get("eventType") != "exam":
+            continue
+        data = e.get("data") or {}
+        try:
+            start_ms, end_ms = int(float(e["start"]["time"])), int(float(e["end"]["time"]))
+        except Exception:
+            continue
+        unit = str(data.get("unitCode") or "").strip()
+        if not unit or end_ms <= start_ms:
+            continue
+        kind = str(data.get("activityType") or "Exam")
+        eid = str(e.get("uuid") or f"{unit}:{start_ms}:{kind}")
+        if eid in seen:
+            continue
+        seen.add(eid)
+        tz = _tz(data)
+        loc_data = (e.get("location") or {}).get("data")
+        if isinstance(loc_data, dict):
+            location = str(loc_data.get("description") or "")
+        elif isinstance(loc_data, list):
+            location = ", ".join(f"{r.get('buildingName') or ''} {r.get('roomName') or ''}".strip()
+                                 for r in loc_data if isinstance(r, dict) and r.get("roomName"))
+        else:
+            location = ""
+        seat = SEAT_RE.search(location)
+        out.append({
+            "id": eid, "unit": unit, "title": str(data.get("unitTitle") or unit), "kind": kind,
+            "start": datetime.fromtimestamp(start_ms / 1000, timezone.utc).astimezone(tz).isoformat(),
+            "end": datetime.fromtimestamp(end_ms / 1000, timezone.utc).astimezone(tz).isoformat(),
+            "location": location.strip(), "seat": seat.group(1) if seat else None,
+            "notes": str(data.get("notes") or "").strip()[:300] or None,
+        })
+    return sorted(out, key=lambda x: x["start"])
+
+
+# ------------------------------------------------------------------ monitor check
+
+WATCH = ("start", "end", "location", "seat", "kind")
+LABEL = {"start": "开始时间", "end": "结束时间", "location": "地点", "seat": "座位", "kind": "类型"}
+
+
+def fmt_exam(x: dict, esc, with_countdown: datetime | None = None) -> str:
+    s, e = datetime.fromisoformat(x["start"]), datetime.fromisoformat(x["end"])
+    days = "一二三四五六日"[s.weekday()]
+    line = (f"<b>{esc(x['unit'])}</b> {esc(x['kind'])}\n"
+            f"   🗓 {s:%m/%d} 周{days} {s:%H:%M}–{e:%H:%M}")
+    if with_countdown:
+        left = s - with_countdown
+        line += f"（{'还有 ' + str(left.days) + ' 天' if left.days >= 1 else '今天' if left.total_seconds() > 0 else '已结束'}）"
+    if x.get("location"):
+        line += f"\n   📍 {esc(x['location'])}"
+    if x.get("seat") and x["seat"] not in (x.get("location") or ""):
+        line += f"  💺 {esc(x['seat'])}"
+    return line
+
+
+def check_exams(cfg: dict, state, tz: ZoneInfo, esc, fetch=fetch_events) -> list[str]:
+    """Push new / changed exams and reminders; silent when nothing is published yet."""
+    if credentials() is None and fetch is fetch_events:
+        return []  # not set up: stay quiet (the briefing shows how to enable it)
+    last = state.flag("portal:checked")
+    if last and time.time() - last[1] < cfg.get("minutes", 60) * 60 - 30:
+        return []  # the timetable changes rarely: once an hour is plenty
+    try:
+        exams = parse_exams(fetch())
+    except ExamsUnavailable:
+        state.set_flag("portal:checked")
+        return []
+    state.set_flag("portal:checked")
+    lines: list[str] = []
+    baseline = not state.baselined("portal:exams")
+    current = {x["id"]: x for x in exams}
+    for eid, x in current.items():
+        old = state.get("portal:exams", eid)
+        if not baseline:
+            if old is None:
+                lines.append("🎓 <b>[考试] 新的考试安排</b>\n" + fmt_exam(x, esc))
+            else:
+                changed = [k for k in WATCH if old[1].get(k) != x.get(k)]
+                if changed:
+                    what = "、".join(LABEL[k] for k in changed)
+                    lines.append(f"🚨 <b>[考试] {esc(x['unit'])} 的{what}有变化</b>\n" + fmt_exam(x, esc))
+        state.put("portal:exams", eid, x)
+    for key, old in list(_rows(state)):
+        if key not in current and not baseline and datetime.fromisoformat(old["start"]) > datetime.now(tz):
+            lines.append(f"🚨 <b>[考试] {esc(old['unit'])} {esc(old['kind'])} 已从考试表移除</b>（原定 "
+                         f"{datetime.fromisoformat(old['start']):%m/%d %H:%M}），请到学生门户确认")
+            state.db.execute("DELETE FROM items WHERE source='portal:exams' AND key=?", (key,))
+    state.mark_baselined("portal:exams")
+    now = datetime.now(tz)
+    for x in exams:
+        start = datetime.fromisoformat(x["start"])
+        left_h = (start - now).total_seconds() / 3600
+        for hours in sorted(cfg.get("exam_reminder_hours", [168, 24])):
+            if 0 < left_h <= hours:
+                flag = f"exam:remind:{x['id']}:{x['start']}:{hours}"
+                if state.flag(flag) is None:
+                    for h in cfg.get("exam_reminder_hours", [168, 24]):
+                        if h >= hours:
+                            state.set_flag(f"exam:remind:{x['id']}:{x['start']}:{h}")
+                    when = "明天" if left_h <= 36 else f"{int(left_h // 24)} 天后"
+                    lines.append(f"⏰ <b>[考试] {when}考试</b>\n" + fmt_exam(x, esc)
+                                 + (f"\n   📝 {esc(x['notes'])}" if x.get("notes") else ""))
+                break
+    return lines
+
+
+def _rows(state) -> list[tuple[str, dict]]:
+    return [(r[0], json.loads(r[1])) for r in
+            state.db.execute("SELECT key, data FROM items WHERE source='portal:exams'").fetchall()]
+
+
+def upcoming(state, tz: ZoneInfo) -> list[dict]:
+    now = datetime.now(tz)
+    return sorted((x for _, x in _rows(state) if datetime.fromisoformat(x["end"]) > now), key=lambda x: x["start"])
+
+
+def summary(state, tz: ZoneInfo, esc) -> str:
+    if credentials() is None:
+        return ("🎓 还没连上学生门户，看不到考试表。\n"
+                "在服务器运行 <code>portal-login.sh</code> 连接（步骤见脚本开头的说明）")
+    exams = upcoming(state, tz)
+    if not exams:
+        checked = state.flag("portal:checked")
+        return "🎓 考试表还没发布（或已全部考完）" + (
+            f"\n<i>最近检查：{datetime.fromtimestamp(checked[1], tz):%m/%d %H:%M}</i>" if checked else "")
+    now = datetime.now(tz)
+    return "🎓 <b>考试安排</b>\n" + "\n".join(fmt_exam(x, esc, now) for x in exams)
