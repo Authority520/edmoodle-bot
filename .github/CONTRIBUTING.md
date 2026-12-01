@@ -13,7 +13,7 @@ Thanks for helping! Issues and pull requests are welcome in English or Chineseï¼
 ## Development
 
 ```bash
-git clone https://github.com/Authority520/edmoodle-bot
+git clone https://github.com/byProCode/edmoodle-bot
 cd edmoodle-bot
 python3 -m unittest discover -s tests
 ```

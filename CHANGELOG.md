@@ -26,4 +26,4 @@ First public release.
 - The bot only sends to and answers one private chat (chat id, sender id, optional username lock).
 - The Moodle session cookie is never sent to another host, including across redirects.
 
-[1.0.0]: https://github.com/Authority520/edmoodle-bot/releases/tag/v1.0.0
+[1.0.0]: https://github.com/byProCode/edmoodle-bot/releases/tag/v1.0.0
