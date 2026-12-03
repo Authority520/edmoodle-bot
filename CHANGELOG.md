@@ -4,6 +4,8 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-12-03
+
 ### Fixed
 - Pushes are no longer lost when Telegram is unreachable: undelivered messages wait in an outbox and go out
   first on the next run. Albums and files leave the queue only once they are delivered.
@@ -43,5 +45,6 @@ First public release.
 - The bot only sends to and answers one private chat (chat id, sender id, optional username lock).
 - The Moodle session cookie is never sent to another host, including across redirects.
 
-[Unreleased]: https://github.com/byProCode/edmoodle-bot/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/byProCode/edmoodle-bot/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/byProCode/edmoodle-bot/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/byProCode/edmoodle-bot/releases/tag/v1.0.0
