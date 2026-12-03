@@ -57,7 +57,8 @@ class Remind(unittest.TestCase):
             self.assertEqual(cfg["moodle"]["reminder_hours"], [168, 48])
             self.assertEqual(cfg["ontrack"]["reminder_hours"], [168, 48])
             bot.cmd_remind(cfg, TZ, st, ["reset"])
-            self.assertIsNone(st.flag(monitor.REMIND_FLAG))
+            self.assertIsNone(monitor.custom_reminders(st))
+            self.assertEqual(monitor.reminder_hours(st, monitor.deep_merge(monitor.DEFAULT_CONFIG, {})), [72, 24, 3])
 
 
 class Outlook(unittest.TestCase):

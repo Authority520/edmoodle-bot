@@ -119,8 +119,7 @@ def fmt_hours(hours: list[int]) -> str:
 def cmd_remind(cfg, tz, state, args=()):
     args = [a for a in args if a]
     if args and args[0].lower() in ("reset", "默认", "重置"):
-        state.clear_flag(monitor.REMIND_FLAG)
-        state.commit()
+        monitor.save_reminders(state, None)
         hours = fmt_hours(monitor.reminder_hours(state, cfg))
         return tr(f"⏰ 已恢复默认：截止前 {hours} 提醒", f"⏰ Back to the default: reminders {hours} before a deadline")
     if args:
@@ -128,8 +127,7 @@ def cmd_remind(cfg, tz, state, args=()):
             hours = monitor.parse_remind(args)
         except ValueError as exc:
             return f"⚠️ {monitor.esc(exc)}"
-        state.set_flag(monitor.REMIND_FLAG, json.dumps(hours))
-        state.commit()
+        monitor.save_reminders(state, hours)
         return tr(f"⏰ 好的，以后在截止前 <b>{fmt_hours(hours)}</b> 提醒（Moodle 作业和 OnTrack 任务）。\n"
                   "<i>已提交的作业不会再提醒；恢复默认发 /remind reset</i>",
                   f"⏰ OK: reminders <b>{fmt_hours(hours)}</b> before each deadline (Moodle tasks and OnTrack).\n"
@@ -221,35 +219,7 @@ HANDLERS = {"today": cmd_today, "week": cmd_week, "due": cmd_due, "code": cmd_co
             "help": cmd_help, "start": cmd_help}
 
 
-def split_message(text: str, limit: int = 3900) -> list[str]:
-    """Telegram caps a message at 4096 chars: cut on line breaks (tags stay within a line), never send empty parts."""
-    parts, cur = [], ""
-    units, buf = [], None  # a <blockquote>…</blockquote> stays in one message (a cut breaks the markup)
-    for line in text.split("\n"):
-        if buf is not None:
-            buf.append(line)
-            if "</blockquote>" in line:
-                units.append("\n".join(buf)); buf = None
-        elif line.startswith("<blockquote") and "</blockquote>" not in line:
-            buf = [line]
-        else:
-            units.append(line)
-    if buf is not None:
-        units.append("\n".join(buf))
-    for line in units:
-        while len(line) > limit:  # a single overlong line: hard cut
-            if cur:
-                parts.append(cur)
-                cur = ""
-            parts.append(line[:limit])
-            line = line[limit:]
-        if cur and len(cur) + 1 + len(line) > limit:
-            parts.append(cur)
-            cur = line
-        else:
-            cur = f"{cur}\n{line}" if cur else line
-    parts.append(cur)
-    return [p for p in parts if p.strip()] or [tr("（没有内容）", "(empty)")]
+split_message = monitor.split_message  # shared with the monitor's pushes
 
 
 def is_owner(msg: dict) -> bool:

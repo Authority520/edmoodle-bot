@@ -170,8 +170,10 @@ def fmt_exam(x: dict, esc, with_countdown: datetime | None = None) -> str:
             f"   🗓 {s:%m/%d} {weekday(s.weekday())} {s:%H:%M}–{e:%H:%M}")
     if with_countdown:
         left = s - with_countdown
-        if left.days >= 1:
-            when = t(f"还有 {left.days} 天", f"in {left.days} days" if left.days > 1 else "in 1 day")
+        sd = s.astimezone(with_countdown.tzinfo).date() if s.tzinfo and with_countdown.tzinfo else s.date()
+        days_left = (sd - with_countdown.date()).days  # calendar days: tomorrow 9am seen at 8pm today is "1 day"
+        if days_left >= 1:
+            when = t(f"还有 {days_left} 天", f"in {days_left} days" if days_left > 1 else "in 1 day")
         else:
             when = t("今天", "today") if left.total_seconds() > 0 else t("已结束", "finished")
         line += t(f"（{when}）", f" ({when})")

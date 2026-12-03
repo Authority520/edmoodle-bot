@@ -2,6 +2,20 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Pushes are no longer lost when Telegram is unreachable: undelivered messages wait in an outbox and go out
+  first on the next run. Albums and files leave the queue only once they are delivered.
+- A check that fails halfway no longer leaves its albums queued, so they are not sent twice.
+- Long messages are split instead of cut off, including weekly briefings over Telegram's 4096-character limit.
+- Two grade items with the same name in one unit no longer overwrite each other and re-notify every run.
+- `/remind` saves to `remind.json` next to the database, so it no longer fails with "database is locked"
+  while a check is running.
+- Loading the config no longer changes the built-in defaults.
+- OnTrack target-date reminders fire at every threshold (e.g. 72 h and 24 h), not only the first.
+- Exam countdowns count calendar days: an exam tomorrow morning shows "in 1 day", not "today".
+
 ## [1.0.0] — 2026-11-30
 
 First public release.
@@ -26,4 +40,5 @@ First public release.
 - The bot only sends to and answers one private chat (chat id, sender id, optional username lock).
 - The Moodle session cookie is never sent to another host, including across redirects.
 
+[Unreleased]: https://github.com/byProCode/edmoodle-bot/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/byProCode/edmoodle-bot/releases/tag/v1.0.0

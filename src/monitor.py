@@ -111,7 +111,7 @@ def load_config(config_path: Path) -> dict:
 
 
 def deep_merge(base: dict, override: dict) -> dict:
-    out = dict(base)
+    out = {k: deep_merge(v, {}) if isinstance(v, dict) else v for k, v in base.items()}  # never share DEFAULT_CONFIG's dicts
     for key, value in override.items():
         if isinstance(value, dict) and isinstance(out.get(key), dict):
             out[key] = deep_merge(out[key], value)
@@ -195,6 +195,7 @@ def run_json(command: list[str], timeout_seconds: int = 120) -> Any:
 
 class State:
     def __init__(self, path: Path):
+        self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, timeout=60)  # wait instead of failing when runs overlap
         self.db.executescript(
@@ -611,11 +612,14 @@ def check_moodle(cfg: dict, state: State, tz: ZoneInfo) -> list[str]:
     # Grades -------------------------------------------------------------------
     if cfg.get("grades", True):
         payload = run_json(["moodle", "grades", "list", "--json"], timeout_seconds=180)
-        records = []
+        records, seen_keys = [], {}
         for rec, ctx in walk(payload):
             name, grade = rec.get("name"), rec.get("grade")
             if name and grade is not None and "items" not in rec:
                 key = f"{ctx.get('unit')}|{name}"
+                seen_keys[key] = seen_keys.get(key, 0) + 1
+                if seen_keys[key] > 1:  # same name twice in one unit (e.g. per-category totals): keep both
+                    key = f"{key}|#{seen_keys[key]}"
                 records.append((key, {"unit": ctx.get("unit"), "name": name, "grade": grade,
                                       "range": rec.get("range"), "percentage": rec.get("percentage"),
                                       "url": rec.get("url")}))
@@ -807,19 +811,23 @@ def telegram_send_post(images: list[bytes], text: str) -> None:
 def flush_posts(dry_run: bool) -> int:
     sent = 0
     while POST_QUEUE:
-        text, urls = POST_QUEUE.pop(0)
+        text, urls = POST_QUEUE[0]  # stays queued until delivered: an outage moves it to the outbox
         if dry_run:
             print(fit_caption(text) + f"\n[album: {len(urls)} image(s)]\n")
+            POST_QUEUE.pop(0)
             continue
         images = [d for d in (media.fetch_image(u) for u in urls) if d]
+        done = False
         try:
             if images:
                 telegram_send_post(images, text)
                 sent += 1
-                continue
+                done = True
         except Exception as exc:
             print(f"WARN album: {exc}", file=sys.stderr)
-        telegram_send(text + (tr("\n<i>（图片未能加载）</i>", "\n<i>(images could not be loaded)</i>") if urls else ""))  # never lose the text
+        if not done:
+            telegram_send(text + (tr("\n<i>（图片未能加载）</i>", "\n<i>(images could not be loaded)</i>") if urls else ""))  # never lose the text
+        POST_QUEUE.pop(0)
     return sent
 
 
@@ -848,10 +856,11 @@ def flush_files(dry_run: bool) -> int:
     """New Moodle files go out as Telegram documents (caption = the usual push line + #unit #week)."""
     sent = 0
     while FILE_QUEUE:
-        caption, files, fallback = FILE_QUEUE.pop(0)
-        small = [f for f in files if f.stat().st_size <= FILE_LIMIT]
+        caption, files, fallback = FILE_QUEUE[0]  # stays queued until delivered (see flush_posts)
+        small = [f for f in files if f.exists() and f.stat().st_size <= FILE_LIMIT]
         if dry_run:
             print(caption + f"\n[files: {', '.join(f.name for f in files)}]\n")
+            FILE_QUEUE.pop(0)
             continue
         try:
             for i, f in enumerate(small):
@@ -866,10 +875,42 @@ def flush_files(dry_run: bool) -> int:
         except Exception as exc:
             print(f"WARN document: {exc}", file=sys.stderr)
             telegram_send(fallback + tr("\n<i>（文件发送失败，请到 Moodle 下载）</i>", "\n<i>(sending the file failed: download it from Moodle)</i>"))
+        FILE_QUEUE.pop(0)
     return sent
 
 
-def send_chunks(header: str, lines: list[str], dry_run: bool) -> None:
+def split_message(text: str, limit: int = 3900) -> list[str]:
+    """Telegram caps a message at 4096 chars: cut on line breaks (tags stay within a line), never send empty parts."""
+    parts, cur = [], ""
+    units, buf = [], None  # a <blockquote>…</blockquote> stays in one message (a cut breaks the markup)
+    for line in text.split("\n"):
+        if buf is not None:
+            buf.append(line)
+            if "</blockquote>" in line:
+                units.append("\n".join(buf)); buf = None
+        elif line.startswith("<blockquote") and "</blockquote>" not in line:
+            buf = [line]
+        else:
+            units.append(line)
+    if buf is not None:
+        units.append("\n".join(buf))
+    for line in units:
+        while len(line) > limit:  # a single overlong line: hard cut
+            if cur:
+                parts.append(cur)
+                cur = ""
+            parts.append(line[:limit])
+            line = line[limit:]
+        if cur and len(cur) + 1 + len(line) > limit:
+            parts.append(cur)
+            cur = line
+        else:
+            cur = f"{cur}\n{line}" if cur else line
+    parts.append(cur)
+    return [p for p in parts if p.strip()] or [tr("（没有内容）", "(empty)")]
+
+
+def make_chunks(header: str, lines: list[str]) -> list[str]:
     chunk = header
     chunks = []
     for line in lines:
@@ -878,7 +919,14 @@ def send_chunks(header: str, lines: list[str], dry_run: bool) -> None:
             chunk = header + tr(" (续)", " (cont.)")
         chunk += "\n\n" + line
     chunks.append(chunk)
+    out = []
     for c in [c.strip() for c in chunks if c.strip()]:
+        out += split_message(c) if len(c) > 3900 else [c]  # one overlong item: split, never truncate
+    return out
+
+
+def send_chunks(header: str, lines: list[str], dry_run: bool) -> None:
+    for c in make_chunks(header, lines):
         if dry_run:
             print(c)
         else:
@@ -888,6 +936,7 @@ def send_chunks(header: str, lines: list[str], dry_run: bool) -> None:
 # ---------------------------------------------------------------------------- main
 
 REMIND_FLAG = "remind:hours"
+OUTBOX_FLAG = "outbox"  # messages a failed send left behind; delivered first on the next run
 
 
 def parse_remind(args: list[str]) -> list[int]:
@@ -906,20 +955,46 @@ def parse_remind(args: list[str]) -> list[int]:
     return sorted(hours, reverse=True)
 
 
-def reminder_hours(state: "State", cfg: dict) -> list[int]:
-    flag = state.flag(REMIND_FLAG)
+def remind_file(state) -> Path | None:
+    """/remind is kept in a small file next to the database, so the bot can save it even while a
+    monitor run holds the database's write lock (sqlite allows one writer at a time)."""
+    p = getattr(state, "path", None)
+    return Path(p).parent / "remind.json" if p else None
+
+
+def custom_reminders(state) -> list[int] | None:
+    f = remind_file(state)
+    if f is not None and f.exists():
+        try:
+            hours = json.loads(f.read_text(encoding="utf-8")).get("hours")
+            return [int(h) for h in hours] if hours else None
+        except Exception:
+            return None
+    flag = state.flag(REMIND_FLAG)  # older setting kept in the database
     if flag:
         try:
             return [int(h) for h in json.loads(flag[0])]
         except Exception:
-            pass
-    return list(cfg["moodle"].get("reminder_hours", [72, 24, 3]))
+            return None
+    return None
+
+
+def save_reminders(state, hours: list[int] | None) -> None:
+    """None restores the config default."""
+    f = remind_file(state)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"hours": hours}), encoding="utf-8")
+    os.replace(tmp, f)
+
+
+def reminder_hours(state: "State", cfg: dict) -> list[int]:
+    return custom_reminders(state) or list(cfg["moodle"].get("reminder_hours", [72, 24, 3]))
 
 
 def apply_reminders(state: "State", cfg: dict) -> None:
     """A /remind choice overrides the config for Moodle and OnTrack reminders."""
-    if state.flag(REMIND_FLAG):
-        hours = reminder_hours(state, cfg)
+    hours = custom_reminders(state)
+    if hours:
         cfg["moodle"]["reminder_hours"] = hours
         cfg["ontrack"]["reminder_hours"] = hours
 
@@ -970,6 +1045,7 @@ def monitor(config_path: Path, database_path: Path, dry_run: bool = False, only:
         section = cfg.get(name, {})
         if not section.get("enabled", True) or (only and only != name):
             continue
+        pq, fq = len(POST_QUEUE), len(FILE_QUEUE)
         try:
             section = {"preview_chars": cfg["preview_chars"], **section}
             lines.extend(fn(section, state, tz))
@@ -981,6 +1057,7 @@ def monitor(config_path: Path, database_path: Path, dry_run: bool = False, only:
             print(f"OK: {name}")
         except Exception as exc:
             state.db.rollback()
+            del POST_QUEUE[pq:], FILE_QUEUE[fq:]  # its albums/files were rolled back with it: re-queued next run
             failures += 1
             print(f"ERROR: {name}: {exc}", file=sys.stderr)
             prev = state.flag(f"error:{name}")
@@ -1020,6 +1097,18 @@ def monitor(config_path: Path, database_path: Path, dry_run: bool = False, only:
             print(f"WARN calendar: {exc}", file=sys.stderr)
 
     now = datetime.now(tz).strftime("%Y-%m-%d %H:%M")
+    # Everything to send, in order. The checks already marked these items as seen, so whatever a failed
+    # send leaves behind (Telegram down, a message rejected) is kept in the outbox and goes out first
+    # next run instead of being lost.
+    try:
+        jobs = [("text", t) for t in json.loads((state.flag(OUTBOX_FLAG) or ("[]",))[0])]
+    except Exception:
+        jobs = []
+    if lines:
+        jobs += [("text", c) for c in make_chunks(tr("📚 <b>Monash 更新</b>", "📚 <b>Monash updates</b>") + f"  <i>{now}</i>", lines)]
+    jobs += [("posts", ""), ("files", "")]
+    if alerts:
+        jobs += [("text", c) for c in make_chunks(tr("🛠 <b>Monash 推送状态</b>", "🛠 <b>Monash bot status</b>"), alerts)]
     try:
         if first_run and not dry_run:
             telegram_send(tr("🤖 <b>Monash 推送已上线</b>\n已记录当前 Ed / Moodle 状态作为基线，之后有新帖子、公告、作业、出分或截止提醒会推送到这里。",
@@ -1027,18 +1116,39 @@ def monitor(config_path: Path, database_path: Path, dry_run: bool = False, only:
                              "announcements, tasks, grades and deadline reminders will show up here.") + f"\n<i>{now}</i>")
             state.set_flag("online")
             state.commit()
-        if lines:
-            send_chunks(tr("📚 <b>Monash 更新</b>", "📚 <b>Monash updates</b>") + f"  <i>{now}</i>", lines, dry_run)
-        flush_posts(dry_run)
-        flush_files(dry_run)
-        if alerts:
-            send_chunks(tr("🛠 <b>Monash 推送状态</b>", "🛠 <b>Monash bot status</b>"), alerts, dry_run)
+        while jobs:
+            kind, text = jobs[0]
+            if kind == "posts":
+                flush_posts(dry_run)
+            elif kind == "files":
+                flush_files(dry_run)
+            elif dry_run:
+                print(text)
+            else:
+                telegram_send(text)
+            jobs.pop(0)
         if not dry_run:
             for flag in pending_flags:
                 state.set_flag(flag)
+            state.clear_flag(OUTBOX_FLAG)
             state.commit()
     except Exception as exc:
         print(f"ERROR: telegram: {exc}", file=sys.stderr)
+        if not dry_run:
+            rest = [t for k, t in jobs if k == "text"]
+            rest += [t + tr("\n<i>（图片未能加载，请去原帖查看）</i>", "\n<i>(images could not be sent: see the original post)</i>")
+                     for t, _ in POST_QUEUE]
+            rest += [fb + tr("\n<i>（文件请到 Moodle 下载）</i>", "\n<i>(download the file from Moodle)</i>")
+                     for _, _, fb in FILE_QUEUE]
+            POST_QUEUE.clear()
+            FILE_QUEUE.clear()
+            try:
+                for flag in pending_flags:  # their alerts are in the outbox now
+                    state.set_flag(flag)
+                state.set_flag(OUTBOX_FLAG, json.dumps(rest[-200:], ensure_ascii=False))
+                state.commit()
+            except Exception as exc2:
+                print(f"ERROR: outbox: {exc2}", file=sys.stderr)
         return 1
     print(f"done: {len(lines)} update(s), {len(alerts)} alert(s)")
     return 1 if failures else 0
@@ -1082,10 +1192,11 @@ def send_briefing(config_path: Path, database_path: Path, kind: str, dry_run: bo
         except Exception as exc:
             notes.append(tr(f"登录状态检查失败（{type(exc).__name__}）", f"Login check failed ({type(exc).__name__})"))
     text = digest_mod.briefing(kind, state, tz, esc, live_due, notes, cfg["moodle"].get("grade_weights") or {}, cfg["codes"])
-    if dry_run:
-        print(text)
-    else:
-        telegram_send(text)
+    for part in split_message(text):  # the weekly briefing can pass Telegram's 4096-character limit
+        if dry_run:
+            print(part)
+        else:
+            telegram_send(part)
     print(f"briefing sent: {kind}")
     return 0
 

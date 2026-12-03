@@ -384,11 +384,13 @@ def check_ontrack(cfg: dict, state, tz, esc: Callable, get: Callable = api_get) 
         if target and r["relevant"] and r["status"] in TODO and not baseline:
             end = datetime.combine(target, dtime(23, 59), tz)
             left = end - now
-            for hours in cfg.get("reminder_hours", [72, 24]):
+            for hours in sorted(cfg.get("reminder_hours", [72, 24])):  # tightest threshold first
                 if timedelta(0) < left <= timedelta(hours=hours):
                     rkey = f"{key}:{target}:{hours}"
                     if state.get("ontrack:reminders", rkey) is None:
-                        state.put("ontrack:reminders", rkey, {"at": int(time.time())})
+                        for h in cfg.get("reminder_hours", [72, 24]):  # this reminder covers the wider ones too
+                            if h >= hours:
+                                state.put("ontrack:reminders", f"{key}:{target}:{h}", {"at": int(time.time())})
                         due = _date(r["due"])
                         hrs, grade, status = int(left.total_seconds() // 3600), GRADES.get(r["grade"], ""), esc(label(r["status"]))
                         lines.append(tr(f"⏰ {tag}（{grade}）\n目标日 <b>{target:%m/%d}</b>（剩 {hrs} 小时）"
