@@ -15,6 +15,9 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 - Loading the config no longer changes the built-in defaults.
 - OnTrack target-date reminders fire at every threshold (e.g. 72 h and 24 h), not only the first.
 - Exam countdowns count calendar days: an exam tomorrow morning shows "in 1 day", not "today".
+- Attendance-code reminders: an old post edited weeks later no longer re-announces last week's code.
+  A code already seen for a class is never announced again, a day of month is only placed up to 7 days
+  ahead of the post, and a row whose day can't be placed is skipped instead of treated as undated.
 
 ## [1.0.0] — 2026-11-30
 

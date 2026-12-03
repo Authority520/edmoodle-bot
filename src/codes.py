@@ -127,8 +127,11 @@ def _parse_row(row: str, m: re.Match, ref_year: int) -> tuple[int, str, str | No
     return int(num.group(1)), tokens[-1], day, norm_time(rest)
 
 
-def resolve_day_of_month(dom: int, posted: int, max_days: int = 14, tz=None) -> str | None:
-    """The date nearest the post (codes are posted shortly before or after the class) with that day of month."""
+def resolve_day_of_month(dom: int, posted: int, max_days: int = 14, tz=None, ahead_days: int = 7) -> str | None:
+    """The date nearest the post (codes are posted shortly before or after the class) with that day of month.
+
+    Up to max_days back but only ahead_days forward: a table lists this week's or last week's classes,
+    never ones two weeks away (an old post edited later would otherwise roll "11" over to next month)."""
     base = datetime.fromtimestamp(posted, tz).date()  # tz = the configured zone (None: server local time)
     best = None
     for shift in (-1, 0, 1):
@@ -137,7 +140,7 @@ def resolve_day_of_month(dom: int, posted: int, max_days: int = 14, tz=None) -> 
             cand = date(y, mth, dom)
         except ValueError:
             continue
-        if abs((cand - base).days) <= max_days and (best is None or abs((cand - base).days) < abs((best - base).days)):
+        if -max_days <= (cand - base).days <= ahead_days and (best is None or abs((cand - base).days) < abs((best - base).days)):
             best = cand
     return best.isoformat() if best else None
 
@@ -181,6 +184,11 @@ def parse_codes(text: str, unit: str, source: str, posted: int, ref_year: int, t
             day = _find_date(line[m.end():] + " " + lines[i + 1], ref_year) or day  # month wrapped onto next line
         if day and day.startswith("dom:"):
             day = resolve_day_of_month(int(day[4:]), posted, tz=tz)
+            if day is None:
+                # the row names a day but it can't be placed (e.g. an old post edited weeks later, so the
+                # post time is far from the class): never fall back to "dayless", which would pin last
+                # week's code on this week's class
+                continue
         found.append(Code(unit=unit, kind=norm_kind(m.group(1)), number=number, code=code, day=day,
                           source=source, posted=posted, time=when))
     # de-duplicate (same unit/kind/number/day keeps the last occurrence)
@@ -256,14 +264,23 @@ def unit_label(value: Any, fallback: str) -> str:
     return parts[0].upper() if parts else fallback
 
 
+def store_code(state, c: Code) -> bool:
+    """Store a newly seen code; False if it is already known.
+
+    A code is only ever valid for one meeting, so the same code for the same class seen again
+    (an edited post re-scanned, the image re-read, a different date guess) is the old one, not new:
+    never store or announce it a second time.
+    """
+    for (d,) in state.db.execute("SELECT data FROM items WHERE source='codes:found'"):
+        o = json.loads(d)
+        if (o.get("unit"), o.get("kind"), o.get("number"), o.get("code")) == (c.unit, c.kind, c.number, c.code):
+            return False
+    state.put("codes:found", f"{c.unit}|{c.kind}|{c.number}|{c.day or ''}|{c.code}", asdict(c))
+    return True
+
+
 def _store(state, codes: list[Code]) -> list[Code]:
-    fresh = []
-    for c in codes:
-        key = f"{c.unit}|{c.kind}|{c.number}|{c.day or ''}|{c.code}"
-        if state.get("codes:found", key) is None:
-            state.put("codes:found", key, asdict(c))
-            fresh.append(c)
-    return fresh
+    return [c for c in codes if store_code(state, c)]
 
 
 def collect_ed_codes(cfg: dict, state, run_json: Callable, units: list[dict], tz) -> list[Code]:

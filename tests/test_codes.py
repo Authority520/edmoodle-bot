@@ -147,5 +147,42 @@ class Commands(unittest.TestCase):
             self.assertNotIn("签到码", digest.briefing("daily", st, TZ, monitor.esc, codes_cfg={"enabled": False}))
 
 
+class EditedPostRescan(unittest.TestCase):
+    """An old post edited weeks later is re-scanned with the edit time as its post time: last week's
+    code must neither be announced again nor be pinned on this week's class."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.st = monitor.State(Path(self.tmp.name) / "s.db")
+
+    def tearDown(self):
+        self.st.db.close()
+        self.tmp.cleanup()
+
+    def test_unplaceable_day_is_dropped_not_dayless(self):
+        # a row for Wednesday 18 Nov, re-read from a post edited on 3 Dec (15 days later)
+        posted = int(datetime(2026, 12, 3, 13, 40, tzinfo=TZ).timestamp())
+        self.assertEqual(codes.parse_codes("Workshop wed 18 02 12:00PM K7Q2M\n", "ABC1002", "t", posted, 2026, TZ), [])
+
+    def test_known_code_is_not_stored_again(self):
+        old = codes.Code(unit="ABC1002", kind="workshop", number=2, code="K7Q2M", day="2026-11-18",
+                         source="x", posted=1, time="12:00pm")
+        self.assertTrue(codes.store_code(self.st, old))
+        again = codes.Code(unit="ABC1002", kind="workshop", number=2, code="K7Q2M", day=None,
+                           source="x", posted=2, time="12:00pm")
+        self.assertFalse(codes.store_code(self.st, again))
+        self.assertEqual(len(codes.stored_codes(self.st)), 1)
+        new = codes.Code(unit="ABC1002", kind="workshop", number=2, code="H3VX8", day=None,
+                         source="x", posted=3, time="12:00pm")
+        self.assertTrue(codes.store_code(self.st, new))
+
+    def test_day_of_month_does_not_roll_two_weeks_ahead(self):
+        # "11" in a post edited on 27 Nov: 11 Nov is 16 days back, and 11 Dec (14 days ahead) must not be taken
+        posted = int(datetime(2026, 11, 27, 12, 11, tzinfo=TZ).timestamp())
+        self.assertIsNone(codes.resolve_day_of_month(11, posted, tz=TZ))
+        posted = int(datetime(2026, 11, 20, 11, 48, tzinfo=TZ).timestamp())
+        self.assertEqual(codes.resolve_day_of_month(18, posted, tz=TZ), "2026-11-18")
+
+
 if __name__ == "__main__":
     unittest.main()
